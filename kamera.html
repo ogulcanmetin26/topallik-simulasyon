@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kamera Sistemi Simülasyonu</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;800&family=Red+Hat+Text:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday explainer for students and teachers who scanned the poster QR
+   IDEA a guided tour of the barn's control screen: pick a cow's score, then follow it through the six processing steps
+   PICTURE the live camera feed with the layers each step adds, beside a plan view and the barn screen
+   COLOUR white ground, teal #0E7C7B leads, orange #D9480F for the lame leg and alerts, navy cows
+   TYPE Red Hat Display 800 titles and numbers, Red Hat Text body
+   LAYOUT laptop: score picker + stepper on top, feed with the step card under it on the left, plan + screen right; phone: picker, stepper, feed, card, plan, screen */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1517);--ink:light-dark(#14232a,#e6efef);--mut:light-dark(#4c5d64,#9fb3b6);--teal:light-dark(#0e7c7b,#3cc2bd);--org:light-dark(#d9480f,#ff8a4c);--panel:light-dark(#f1f7f7,#132225);--line:light-dark(#cfdfe0,#29403f);--cow:light-dark(#1f2d3d,#cfdbe2);--wall:light-dark(#e8efee,#16272a);--floor:light-dark(#cfd6d2,#253433)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Red Hat Display",system-ui,sans-serif;letter-spacing:-.02em;line-height:1.1;text-wrap:balance}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(16px,4vw);padding-right:max(16px,4vw)}
+a{color:var(--teal);font-weight:600}
+button{font:600 15px "Red Hat Text",sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--teal);background:var(--bg);color:var(--teal);cursor:pointer}
+button[aria-pressed=true]{background:var(--teal);color:var(--bg)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible{outline:3px solid var(--org);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{padding-top:22px;padding-bottom:10px}
+.top h1{font-size:clamp(30px,5vw,46px);margin:0 0 6px;color:var(--teal);font-weight:800}
+.top p{margin:0;color:var(--mut);max-width:72ch}
+.top nav{margin-bottom:10px;font-size:15px}
+.pick{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding-top:14px}
+.pick b{margin-right:4px}
+.pick button{display:flex;align-items:baseline;gap:6px}
+.pick button .num{font-size:20px;font-weight:800}
+@media(max-width:600px){.pick b{width:100%}.pick button{flex:1 1 30%;justify-content:center;padding:0 8px}}
+.steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;padding-top:14px;padding-bottom:16px}
+@media(max-width:860px){.steps{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}.steps button{flex:0 0 40%;scroll-snap-align:start}}
+.steps button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;padding:8px 12px;min-height:66px;gap:0}
+.steps button .num{font-size:18px;font-weight:800}
+.steps button.done{border-style:dashed}
+</style>
+<header class="wrap top">
+  <nav><a href="./">← Topallık simülasyonu</a></nav>
+  <h1>Kamera sistemi nasıl çalışır?</h1>
+  <p>Bir topallık skoru seçin. O skorda yürüyen bir inek kameranın önünden geçer ve sistem onu 6 adımda işler. Her adımda ne olduğunu, o ineğin kendi değerleriyle anlatıyoruz.</p>
+  <div class="pick" id="pick" role="group" aria-label="Skor seçimi"><b>Skor seçin:</b></div>
+</header>
+<nav class="wrap steps" id="steps" aria-label="Adımlar"></nav>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:860px){.main{grid-template-columns:minmax(0,1fr)}}
+.box{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--panel)}
+.fig{position:relative;aspect-ratio:16/9;min-height:230px;background:var(--wall)}
+@media(max-width:600px){.fig.feed{aspect-ratio:4/3}}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.tag{position:absolute;left:12px;top:10px;font-size:13px;font-weight:600;background:color-mix(in srgb,var(--bg) 82%,transparent);padding:3px 10px;border-radius:99px}
+.guide{padding:16px 18px 18px;border-top:1px solid var(--line)}
+.gk{font-size:14px;font-weight:600;color:var(--org)}
+.guide h2{font-size:clamp(22px,3vw,28px);margin:2px 0 8px;color:var(--teal)}
+.guide p{margin:0 0 10px;max-width:70ch}
+.look{background:var(--bg);border-radius:10px;padding:8px 12px;font-size:15px;margin:4px 0 12px}
+.look b{color:var(--teal)}
+.calc{display:grid;gap:8px;margin:6px 0 12px}
+.calc .r{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:15px}
+.calc .r span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
+.calc .bar{height:10px;border-radius:5px;background:color-mix(in srgb,var(--ink) 10%,transparent);overflow:hidden}
+.calc .bar i{display:block;height:100%;background:var(--teal)}
+.calc .tot{border-top:1px solid var(--line);padding-top:8px;font-weight:600}
+@media(max-width:520px){.calc .r{grid-template-columns:minmax(0,1fr) auto}.calc .r .bar{grid-column:1/-1;grid-row:2}}
+.res{display:flex;align-items:center;gap:14px;margin:4px 0 12px}
+.res .num{font-size:56px;font-weight:800;color:var(--teal)}
+.res.w .num{color:var(--org)}
+.nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.nav .go{background:var(--teal);color:var(--bg)}
+.side{display:grid;gap:20px}
+.plan{aspect-ratio:5/4;min-height:210px}
+.cap{padding:8px 14px;font-size:13px;color:var(--mut);border-top:1px solid var(--line)}
+.scr{padding:14px 16px}
+.scr h2{font-size:20px;margin:0 0 8px}
+.scr ol{list-style:none;margin:0;padding:0}
+.scr li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:15px}
+.scr li .s{font-family:"Red Hat Display",sans-serif;font-weight:800;font-size:22px;color:var(--teal);width:1.4em;text-align:center}
+.scr li.w .s{color:var(--org)}
+.scr li .t{color:var(--mut);font-size:13px;white-space:nowrap}
+.scr li.me{background:color-mix(in srgb,var(--teal) 14%,transparent);border-radius:8px;padding-left:6px;padding-right:6px}
+.scr small{display:block;color:var(--mut);font-size:13px;margin-top:6px}
+.hl{outline:3px solid var(--org);outline-offset:3px}
+</style>
+<main class="wrap main">
+  <section class="box" aria-label="Kamera görüntüsü ve adım açıklaması">
+    <div class="fig feed" id="f1"><canvas id="c1" role="img" aria-label="Koridordan geçen inek ve sistemin çizdiği katmanlar"></canvas><span class="tag" id="ftag">Kamera görüntüsü</span></div>
+    <div class="guide" id="guide" aria-live="polite"></div>
+  </section>
+  <div class="side">
+    <section class="box" id="planbox" aria-label="Kuşbakışı koridor">
+      <div class="fig plan" id="f2"><canvas id="c2" role="img" aria-label="Koridor, kamera ve görüş alanı kuşbakışı"></canvas><span class="tag">Kuşbakışı</span></div>
+      <div class="cap">Kamera koridora 6 m uzaktan dik bakar ve yaklaşık 4 m'lik bölümü görür.</div>
+    </section>
+    <section class="box scr" id="screen" aria-label="Ahırdaki ekran">
+      <h2>Ahırdaki ekran</h2>
+      <ol id="log"></ol>
+      <small>İlk üç satır örnektir; sonrakiler simülasyonda işlenen ineklerdir.</small>
+    </section>
+  </div>
+</main>
+
+<style>
+.bud{padding-top:30px}
+.bud h2{font-size:clamp(22px,3vw,28px);margin:0 0 10px;color:var(--teal)}
+.tb{position:relative;display:flex;height:34px;border-radius:8px;background:color-mix(in srgb,var(--ink) 8%,transparent);max-width:760px}
+.tb i{display:block;height:100%;opacity:.45;transition:opacity .3s}
+.tb i.on{opacity:1}
+.tb i:first-child{border-radius:8px 0 0 8px}
+.lim{position:absolute;top:-6px;bottom:-6px;width:0;border-left:2px dashed var(--org)}
+.leg{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:10px;font-size:14px}
+.leg span{white-space:nowrap}
+.leg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.bud p{font-size:14px;color:var(--mut);max-width:76ch}
+.foot{padding-top:24px;padding-bottom:36px;color:var(--mut);font-size:14px}
+.foot p{margin:4px 0}
+</style>
+<section class="wrap bud">
+  <h2>Bir kare kaç milisaniyede işlenir?</h2>
+  <div class="tb" id="tb"><span class="lim" id="lim"></span></div>
+  <div class="leg" id="leg"></div>
+  <p>Toplam 23,5 ms (tahmini). Kesik çizgi 33,3 ms: saniyede 30 kare işleyebilmek için bir karenin bundan kısa sürmesi gerekir. Süreler ölçülmemiştir; model henüz eğitilmemiştir.</p>
+</section>
+<footer class="wrap foot">
+  <p><b>Bu bir simülasyondur.</b> İnekler, ölçümler ve skorlar bilgisayarda üretilir. Skor hesabı basitleştirilmiş bir örnek kuraldır; gerçek sistemde bu işi eğitilmiş model yapar.</p>
+  <p>Bilgisayarlı Görü ile Temassız Sığır Topallık Tespit Sistemi · Eskişehir Osmangazi Üniversitesi, Ziraat Fakültesi Zootekni Bölümü · Mühendislikte Tasarım Dersi</p>
+</footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 1) => v.toFixed(d).replace(".", ",");
+const NAMES = ["", "Normal", "Hafif topal", "Orta topal", "Topal", "Ağır topal"];
+const ADVICE = ["",
+  "Uyarı verilmez. İnek normal yürüyor.",
+  "İnek izlemeye alınır; sonraki sağımlarda yürüyüşüne tekrar bakılır.",
+  "Satır turuncu yanar: tırnak kontrolü önerilir.",
+  "Satır turuncu yanar: tırnak bakımı ve veteriner hekim kontrolü kısa sürede önerilir.",
+  "Satır turuncu yanar: ineğin hemen veteriner hekime gösterilmesi önerilir."];
+const STEPS = [
+  { t: "Görüntü alma", ms: 0 },
+  { t: "Görüntüyü iyileştirme", ms: 4.0 },
+  { t: "Vücut noktalarını bulma", ms: 14.5 },
+  { t: "İneği takip etme", ms: 3.0 },
+  { t: "Ölçme ve skorlama", ms: 2.0 },
+  { t: "Ekranda uyarı", ms: 0 },
+];
+const SEGC = ["#7cc7c3", "#0e7c7b", "#3d8fd1", "#d9480f"];
+let stage = 5, guided = null, step = 0, auto = false, autoT = 0, paused = false;
+
+// ---- static UI ----
+$("pick").insertAdjacentHTML("beforeend", [1, 2, 3, 4, 5].map(s => `<button id="p${s}" aria-pressed="false"><span class="num">${s}</span>${NAMES[s]}</button>`).join(""));
+$("steps").innerHTML = STEPS.map((s, i) => `<button id="s${i}" aria-pressed="false"><span class="num">${i + 1}</span>${s.t}</button>`).join("");
+const segs = STEPS.map((s, i) => ({ ...s, i })).filter(s => s.ms);
+$("tb").insertAdjacentHTML("afterbegin", segs.map((s, k) => `<i data-s="${s.i}" style="width:${(s.ms / 36 * 100).toFixed(2)}%;background:${SEGC[k]}"></i>`).join(""));
+$("lim").style.left = (33.3 / 36 * 100).toFixed(2) + "%";
+$("leg").innerHTML = segs.map((s, k) => `<span><i style="background:${SEGC[k]}"></i>${s.t} ${fmt(s.ms)} ms</span>`).join("");
+
+// ---- barn screen ----
+const hm = (m = 0) => new Date(Date.now() - m * 60000).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+const logItems = [{ id: 127, s: 4, t: hm(1) }, { id: 126, s: 1, t: hm(2) }, { id: 125, s: 2, t: hm(3) }];
+function renderLog() {
+  $("log").innerHTML = logItems.slice(0, 6).map(r => `<li class="${r.s >= 3 ? "w" : ""}${guided && r.id === guided.id ? " me" : ""}"><span class="s">${r.s}</span><span>İnek #${r.id} · ${NAMES[r.s]}${r.s >= 3 ? " · tırnak kontrolü" : ""}</span><span class="t">${r.t}</span></li>`).join("");
+}
+renderLog();
+
+// ---- gait model ----
+const S = 1.25, DUTY = 0.62, BASEV = 1.0;
+const LEGS = [
+  { k: "LH", o: 0.0, jx: -0.72, jy: 1.0, l1: 0.56, l2: 0.56, bend: -1, near: true },
+  { k: "LF", o: 0.25, jx: 0.62, jy: 0.95, l1: 0.5, l2: 0.5, bend: 1, near: true },
+  { k: "RH", o: 0.5, jx: -0.72, jy: 1.0, l1: 0.56, l2: 0.56, bend: -1, near: false },
+  { k: "RF", o: 0.75, jx: 0.62, jy: 0.95, l1: 0.5, l2: 0.5, bend: 1, near: false },
+];
+const LEVELS = [2, 1, 3, 1, 4, 1, 2, 5, 1, 3];
+let cowNo = 128, seqI = 0, c = null, wait = 0, toast = null;
+const mkCow = L => ({ id: cowNo++, L, d: -2.4, prints: [], prevU: {}, nose: [], trail: [], frames: 0, m: { ang: 180, ai: 0, bob: 0 }, angs: [], steps: [], n0: -2.4 });
+function newCow() { c = mkCow(LEVELS[seqI++ % LEVELS.length]); }
+const speed = L => BASEV * (1 - 0.07 * (L - 1));
+function legState(g, d, L) {
+  const ph = d / S + g.o, u = ph - Math.floor(ph), a = g.k === "LF" ? S * 0.012 * (L - 1) : 0;
+  if (u < DUTY) return { u, x: g.jx + S * DUTY / 2 - a - S * u, y: 0, stance: true };
+  const v = (u - DUTY) / (1 - DUTY), e = v * v * (3 - 2 * v);
+  return { u, x: g.jx - S * DUTY / 2 - a + S * e, y: 0.13 * Math.sin(Math.PI * v), stance: false };
+}
+function pose(d, L) {
+  const lf = legState(LEGS[1], d, L), bob = 0.01 + 0.03 * (L - 1);
+  const hd = (lf.stance ? bob * Math.sin(Math.PI * lf.u / DUTY) : 0) + 0.012 * Math.sin(4 * Math.PI * d / S);
+  const arch = 0.045 * (L - 1), bd = 0.012 * Math.sin(4 * Math.PI * d / S + 1);
+  const k = { sagri: [d - 0.75, 1.36 + bd], sirt: [d, 1.36 + arch + bd], omuz: [d + 0.7, 1.36 + bd], ense: [d + 1.08, 1.5 + hd * 0.6 + bd], burun: [d + 1.5, 1.08 + hd] };
+  const legs = LEGS.map(g => {
+    const s = legState(g, d, L), j = [d + g.jx, g.jy + bd], f = [d + s.x, s.y];
+    const dx = f[0] - j[0], dy = f[1] - j[1], r = Math.hypot(dx, dy), dd = Math.min(r, g.l1 + g.l2 - 1e-4);
+    const a = (g.l1 ** 2 - g.l2 ** 2 + dd ** 2) / (2 * dd), h = Math.sqrt(Math.max(0, g.l1 ** 2 - a * a)), ux = dx / r, uy = dy / r;
+    return { g, s, j, knee: [j[0] + a * ux - g.bend * h * uy, j[1] + a * uy + g.bend * h * ux], foot: f };
+  });
+  return { k, legs };
+}
+const angleAt = (b, a, q) => { const v1 = [a[0] - b[0], a[1] - b[1]], v2 = [q[0] - b[0], q[1] - b[1]]; return Math.acos((v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(...v1) * Math.hypot(...v2))) * 180 / Math.PI; };
+function scoreParts(m) {
+  const nB = Math.min(1, Math.max(0, (180 - m.ang) / 25)), nA = Math.min(1, Math.max(0, m.ai / 20)), nH = Math.min(1, Math.max(0, (m.bob - 2.5) / 11));
+  const p = [0.45 * nB, 0.3 * nA, 0.25 * nH], tot = p[0] + p[1] + p[2];
+  return { n: [nB, nA, nH], p, tot, s: Math.min(5, Math.max(1, Math.round(1 + tot * 4))) };
+}
+
+// ---- canvases ----
+const c1 = $("c1"), x1 = c1.getContext("2d"), c2 = $("c2"), x2 = c2.getContext("2d");
+let W = 0, H = 0, sc = 1, gy = 0, W2 = 0, H2 = 0, col = {};
+function readCol() {
+  const p = document.createElement("i"); document.body.appendChild(p);
+  ["--ink", "--mut", "--teal", "--org", "--cow", "--wall", "--floor", "--line", "--bg", "--panel"].forEach(k => { p.style.color = `var(${k})`; col[k] = getComputedStyle(p).color; });
+  p.remove();
+}
+const mix = (a, b, t) => { const pa = a.match(/[\d.]+/g).map(Number), pb = b.match(/[\d.]+/g).map(Number); return `rgb(${[0, 1, 2].map(i => Math.round(pa[i] * t + pb[i] * (1 - t))).join(",")})`; };
+function fit(cv, ctx, el) { const r = el.getBoundingClientRect(), dp = window.devicePixelRatio || 1; cv.width = r.width * dp; cv.height = r.height * dp; ctx.setTransform(dp, 0, 0, dp, 0, 0); return [r.width, r.height]; }
+function resize() { [W, H] = fit(c1, x1, $("f1")); sc = Math.min(W / 3.9, H / 2.2); gy = H - Math.max(26, H * 0.13); [W2, H2] = fit(c2, x2, $("f2")); }
+const ro1 = new ResizeObserver(resize); ro1.observe($("f1")); const ro2 = new ResizeObserver(resize); ro2.observe($("f2"));
+new MutationObserver(readCol).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", readCol);
+
+const P = (x, y) => [x * sc, gy - y * sc];
+function seg(a, b, w, cl) { const A = P(...a), B = P(...b); x1.strokeStyle = cl; x1.lineWidth = w; x1.lineCap = "round"; x1.beginPath(); x1.moveTo(...A); x1.lineTo(...B); x1.stroke(); }
+function label(X, txt, x, y, bg) { X.font = '600 13px "Red Hat Text",sans-serif'; X.textAlign = "left"; const w = X.measureText(txt).width + 12; X.fillStyle = bg; X.fillRect(x, y - 20, w, 20); X.fillStyle = col["--bg"]; X.fillText(txt, x + 6, y - 6); }
+function drawFeed(p) {
+  const X = x1; X.fillStyle = col["--wall"]; X.fillRect(0, 0, W, H);
+  X.strokeStyle = col["--line"]; X.lineWidth = Math.max(2, sc * 0.03);
+  for (const yy of [0.55, 1.05, 1.55]) { X.beginPath(); X.moveTo(0, gy - yy * sc); X.lineTo(W, gy - yy * sc); X.stroke(); }
+  X.lineWidth = Math.max(4, sc * 0.07); for (let x = 0.6; x * sc < W + 10; x += 2.4) { X.beginPath(); X.moveTo(x * sc, gy); X.lineTo(x * sc, gy - 1.7 * sc); X.stroke(); }
+  X.fillStyle = col["--floor"]; X.fillRect(0, gy, W, H - gy);
+  if (p) {
+    const { k, legs } = p, cc = col["--cow"], far = mix(cc, col["--wall"], 0.6), d = k.sirt[0];
+    const leg = (l, cl) => { const w = sc * 0.12; seg(l.j, l.knee, w, cl); seg(l.knee, l.foot, w * 0.7, cl); const f = P(...l.foot); X.fillStyle = cl; X.fillRect(f[0] - w * 0.45, f[1] - w * 0.5, w * 0.9, w * 0.5); };
+    legs.filter(l => !l.g.near).forEach(l => leg(l, far));
+    seg([d - 0.95, 1.32], [d - 1.0, 0.62], Math.max(2, sc * 0.025), cc);
+    const pt = (x, y) => P(x, y); X.fillStyle = cc; X.beginPath();
+    X.moveTo(...pt(d - 0.98, 1.25)); X.quadraticCurveTo(...pt(d - 0.95, 1.4), ...pt(...k.sagri));
+    X.quadraticCurveTo(...pt(d, k.sirt[1] + (k.sirt[1] - k.sagri[1])), ...pt(...k.omuz));
+    X.quadraticCurveTo(...pt(d + 0.92, 1.48), ...pt(...k.ense)); X.lineTo(...pt(k.burun[0] - 0.05, k.burun[1] + 0.1));
+    X.quadraticCurveTo(...pt(k.burun[0] + 0.04, k.burun[1]), ...pt(k.burun[0] - 0.08, k.burun[1] - 0.06));
+    X.lineTo(...pt(k.ense[0] - 0.08, k.ense[1] - 0.28)); X.quadraticCurveTo(...pt(d + 0.9, 1.0), ...pt(d + 0.78, 0.82));
+    X.quadraticCurveTo(...pt(d + 0.1, 0.66), ...pt(d - 0.48, 0.72)); X.quadraticCurveTo(...pt(d - 0.55, 0.6), ...pt(d - 0.66, 0.72));
+    X.quadraticCurveTo(...pt(d - 0.98, 0.85), ...pt(d - 0.98, 1.25)); X.fill();
+    const ear = P(k.ense[0] - 0.02, k.ense[1] + 0.02); X.beginPath(); X.ellipse(ear[0] - sc * 0.08, ear[1], sc * 0.09, sc * 0.035, -0.4, 0, 7); X.fill();
+    legs.filter(l => l.g.near).forEach(l => leg(l, cc));
+  }
+  if (stage === 0) { X.fillStyle = "rgba(10,18,20,0.5)"; X.fillRect(0, 0, W, H); }
+  if (!p) return;
+  const { k, legs } = p, t = col["--teal"], o = col["--org"], d = k.sirt[0];
+  if (stage >= 2) {
+    const b0 = P(d - 1.08, 0), b1 = P(d + 1.62, 1.72);
+    X.strokeStyle = t; X.lineWidth = 2; X.setLineDash([8, 6]); X.strokeRect(b0[0], b1[1], b1[0] - b0[0], b0[1] - b1[1]); X.setLineDash([]);
+    label(X, stage >= 3 ? `İnek #${c.id}` : "inek %97", b0[0], b1[1], t);
+    const spine = [k.burun, k.ense, k.omuz, k.sirt, k.sagri], near = legs.filter(l => l.g.near);
+    X.strokeStyle = t; X.lineWidth = 1.6; X.setLineDash([6, 5]); X.beginPath(); spine.forEach((q, i) => { const a = P(...q); i ? X.lineTo(...a) : X.moveTo(...a); }); X.stroke(); X.setLineDash([]);
+    near.forEach(l => { X.strokeStyle = l.g.k === "LF" && stage >= 4 ? o : t; X.beginPath(); [l.j, l.knee, l.foot].forEach((q, i) => { const a = P(...q); i ? X.lineTo(...a) : X.moveTo(...a); }); X.stroke(); });
+    [...spine, ...near.map(l => l.knee), ...legs.map(l => l.foot)].forEach(q => { const a = P(...q); X.fillStyle = col["--bg"]; X.beginPath(); X.arc(a[0], a[1], Math.max(4, sc * 0.033), 0, 7); X.fill(); X.strokeStyle = t; X.lineWidth = 2; X.stroke(); });
+  }
+  if (stage >= 3) {
+    X.fillStyle = t; c.trail.forEach((q, i) => { const a = P(q[0], q[1]); X.globalAlpha = 0.15 + 0.6 * i / c.trail.length; X.beginPath(); X.arc(a[0], a[1], 3, 0, 7); X.fill(); }); X.globalAlpha = 1;
+    const fr = c.prints.slice(-5);
+    fr.forEach(q => { const a = P(q.x, 0); X.fillStyle = q.k === "LF" ? o : t; X.beginPath(); X.ellipse(a[0], gy + 9, 7, 3.5, 0, 0, 7); X.fill(); });
+    X.font = '600 13px "Red Hat Text",sans-serif'; X.textAlign = "center";
+    for (let i = 1; i < fr.length; i++) {
+      const a = P(fr[i - 1].x, 0), b = P(fr[i].x, 0), isL = fr[i].k === "LF";
+      X.strokeStyle = isL ? o : t; X.lineWidth = 1.5; X.beginPath(); X.moveTo(a[0], gy + 20); X.lineTo(b[0], gy + 20); X.stroke();
+      if (b[0] - a[0] > 64 && gy + 36 < H) { X.fillStyle = isL ? o : col["--ink"]; X.fillText(`${isL ? "sol" : "sağ"} ${Math.round((fr[i].x - fr[i - 1].x) * 100)} cm`, (a[0] + b[0]) / 2, gy + 34); }
+    }
+  }
+  if (stage >= 4) {
+    const m = P(...k.sirt); X.strokeStyle = o; X.lineWidth = 2; X.beginPath(); X.moveTo(...P(...k.sagri)); X.lineTo(...P(...k.omuz)); X.stroke();
+    X.fillStyle = o; X.font = '600 13px "Red Hat Text",sans-serif'; X.textAlign = "center"; X.fillText(`${Math.round(c.m.ang)}°`, m[0], m[1] - 12);
+  }
+  if (toast) {
+    const msg = `İnek #${toast.id} → skor ${toast.s}`; X.font = '800 18px "Red Hat Display",sans-serif'; X.textAlign = "center";
+    const w = X.measureText(msg).width + 28; X.fillStyle = toast.s >= 3 ? o : t; X.globalAlpha = Math.min(1, toast.life);
+    X.beginPath(); X.roundRect(W / 2 - w / 2, 44, w, 34, 17); X.fill(); X.fillStyle = col["--bg"]; X.fillText(msg, W / 2, 67); X.globalAlpha = 1;
+  }
+}
+function drawPlan() {
+  const X = x2, m = Math.min(W2 / 10, H2 / 8.2), ox = (W2 - 10 * m) / 2, wx = x => ox + (x + 3.05) * m, cy = 1.4 * m + 6, camY = cy + 6 * m;
+  X.fillStyle = col["--panel"]; X.fillRect(0, 0, W2, H2);
+  X.fillStyle = col["--floor"]; X.fillRect(0, cy - 0.6 * m, W2, 1.2 * m);
+  X.strokeStyle = col["--line"]; X.lineWidth = 3; [cy - 0.6 * m, cy + 0.6 * m].forEach(y => { X.beginPath(); X.moveTo(0, y); X.lineTo(W2, y); X.stroke(); });
+  const v1 = W / sc, camX = wx(v1 / 2), active = c && c.d + 1.6 > 0 && c.d - 1.0 < v1;
+  X.fillStyle = mix(col["--teal"], col["--panel"], active ? 0.28 : 0.13);
+  X.beginPath(); X.moveTo(camX, camY); X.lineTo(wx(0), cy - 0.6 * m); X.lineTo(wx(v1), cy - 0.6 * m); X.closePath(); X.fill();
+  X.strokeStyle = col["--teal"]; X.lineWidth = 1.5; X.setLineDash([5, 5]); X.beginPath(); X.moveTo(wx(0), cy - 0.6 * m); X.lineTo(camX, camY); X.lineTo(wx(v1), cy - 0.6 * m); X.stroke(); X.setLineDash([]);
+  if (c) { const x = wx(c.d); X.fillStyle = col["--cow"]; X.beginPath(); X.ellipse(x - 0.1 * m, cy, 1.0 * m, 0.33 * m, 0, 0, 7); X.fill(); X.beginPath(); X.ellipse(x + 1.1 * m, cy, 0.3 * m, 0.17 * m, 0, 0, 7); X.fill(); }
+  X.fillStyle = col["--ink"]; X.fillRect(camX - 9, camY - 4, 18, 12); X.fillStyle = col["--teal"]; X.fillRect(camX - 4, camY - 8, 8, 5);
+  X.font = '600 13px "Red Hat Text",sans-serif'; X.textAlign = "left"; X.fillStyle = col["--ink"];
+  X.fillText("6 m", Math.min(W2 - 34, camX + 14), (cy + camY) / 2 + 10);
+  X.fillText(active ? "kayıt" : "bekliyor", camX + 14, camY + 6);
+  X.fillStyle = active ? col["--org"] : col["--mut"]; X.beginPath(); X.arc(camX, camY + 18, 4, 0, 7); X.fill();
+  X.fillStyle = col["--mut"]; X.textAlign = "right"; X.fillText("koridor →", W2 - 8, cy - 0.6 * m - 8);
+}
+
+// ---- simulation ----
+function advance(dt) {
+  const p = pose(c.d, c.L), inView = c.d + 1.6 > 0 && c.d - 1.0 < W / sc;
+  c.d += speed(c.L) * dt;
+  ["LF", "RF"].forEach(key => {
+    const g = LEGS.find(q => q.k === key), s = legState(g, c.d, c.L);
+    if (c.prevU[key] !== undefined && s.u < c.prevU[key]) { c.prints.push({ x: c.d + s.x, k: key }); const f = c.prints; if (f.length >= 2) c.steps.push({ k: key, cm: (f[f.length - 1].x - f[f.length - 2].x) * 100 }); if (c.steps.length > 8) c.steps.shift(); }
+    c.prevU[key] = s.u;
+  });
+  if (inView) {
+    c.frames += 30 * dt;
+    c.angs.push(angleAt(p.k.sirt, p.k.omuz, p.k.sagri)); if (c.angs.length > 120) c.angs.shift();
+    c.m.ang = c.angs.reduce((a, b) => a + b, 0) / c.angs.length;
+    c.nose.push([c.d, p.k.burun[1]]); c.nose = c.nose.filter(q => q[0] > c.d - S); if (c.d - c.n0 >= S) { const ys = c.nose.map(q => q[1]); c.m.bob = (Math.max(...ys) - Math.min(...ys)) * 100; }
+    const f = c.prints.slice(-3); if (f.length === 3) { const s1 = f[1].x - f[0].x, s2 = f[2].x - f[1].x; c.m.ai = Math.abs(s1 - s2) / ((s1 + s2) / 2) * 100; }
+    if (!c.tt || c.tt <= 0) { c.trail.push([p.k.sirt[0], p.k.sirt[1] + 0.12]); if (c.trail.length > 14) c.trail.shift(); c.tt = 0.12; } else c.tt -= dt;
+  }
+  return (c.d - 1.1) * sc > W + 20;
+}
+const reenter = () => { c.d = -2.4; c.n0 = c.d; c.prints = []; c.prevU = {}; c.nose = []; c.trail = []; };
+function simStep(dt) {
+  if (paused) return;
+  if (toast) { toast.life -= dt * 0.6; if (toast.life <= 0) toast = null; }
+  if (guided) {
+    if (advance(dt * (step >= 4 ? 1 : 0.7))) reenter();
+    if (auto) { autoT -= dt; if (autoT <= 0) { if (step < 5) go(step + 1); else { auto = false; renderGuide(); } } }
+    return;
+  }
+  if (!c) { wait -= dt; if (wait <= 0) newCow(); return; }
+  if (advance(dt)) {
+    const s = scoreParts(c.m).s; toast = { id: c.id, s, life: 1.8 };
+    logItems.unshift({ id: c.id, s, t: hm() }); if (logItems.length > 12) logItems.pop(); renderLog();
+    c = null; wait = 1.2;
+  }
+}
+
+// ---- guided tour ----
+function choose(L) {
+  c = mkCow(L);
+  for (let i = 0; i < 260; i++) if (advance(1 / 30)) reenter();
+  reenter(); c.d = c.n0 = -1.4;
+  guided = { L, id: c.id, final: null, logged: false };
+  [1, 2, 3, 4, 5].forEach(s => $("p" + s).setAttribute("aria-pressed", s === L));
+  toast = null; paused = false; auto = true; go(0);
+  $("steps").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function go(i) {
+  step = Math.max(0, Math.min(5, i)); stage = step; autoT = step === 4 ? 14 : 9;
+  if (step >= 4 && !guided.final) guided.final = { m: { ...c.m }, ...scoreParts(c.m), steps: c.steps.slice(-2) };
+  if (step === 5 && !guided.logged) { logItems.unshift({ id: guided.id, s: guided.final.s, t: hm() }); guided.logged = true; toast = { id: guided.id, s: guided.final.s, life: 2.5 }; }
+  renderLog(); syncStage(); renderGuide();
+}
+function syncStage() {
+  STEPS.forEach((_, k) => { const b = $("s" + k); b.setAttribute("aria-pressed", k === stage); b.classList.toggle("done", !!guided && k < stage); });
+  document.querySelectorAll("#tb i").forEach(b => b.classList.toggle("on", +b.dataset.s <= stage));
+  $("screen").classList.toggle("hl", stage === 5);
+  $("planbox").classList.toggle("hl", stage === 0 && !!guided);
+  $("ftag").textContent = stage === 0 ? "Kamera görüntüsü · ham" : "Kamera görüntüsü · " + STEPS[stage].t.toLowerCase();
+  if (window.innerWidth < 860) $("steps").scrollTo({ left: $("s" + stage).offsetLeft - $("steps").offsetLeft - 16, behavior: "smooth" });
+}
+function body(i) {
+  const g = guided, id = `#${g.id}`, f = g.final, fr = Math.round(c.frames);
+  const stepTxt = a => a.map(s => `${s.k === "LF" ? "sol" : "sağ"} ${Math.round(s.cm)} cm`).join(", ");
+  switch (i) {
+    case 0: return `<p>Skoru ${g.L} olan ${id} numaralı inek sağımdan çıktı ve koridora girdi. Kamera koridoru 6 m yandan saniyede 30 kare çekiyor. İnek görüş alanına girdiği anda kayıt başlar.</p>
+      <div class="look"><b>Nereye bakın:</b> Kuşbakışı görünümde inek turkuaz koninin içine girince "kayıt" yazısı çıkar. Kamera görüntüsü ise loş: bacaklar ve eklemler gölgede zor seçiliyor.</div>`;
+    case 1: return `<p>Ahır loş ve gölgelidir. Bilgisayar her karede karanlık bölgeleri aydınlatır ve kontrastı dengeler. Bu iş bir kare için yaklaşık 4 ms sürer.</p>
+      <div class="look"><b>Nereye bakın:</b> Görüntü açıldı; ineğin bacakları ve toynakları artık zeminden net ayrılıyor. Bir sonraki adım bu net görüntüye ihtiyaç duyar.</div>`;
+    case 2: return `<p>Eğitilmiş model her karede ineği bir kutunun içine alır ("inek %97": model bunun inek olduğundan %97 emin) ve 11 vücut noktasını işaretler: baş-boyunda 2 (burun, ense), sırtta 3 (omuz, sırt ortası, sağrı), bacaklarda 6 (iki diz ve dört toynak).</p>
+      <div class="look"><b>Nereye bakın:</b> Yuvarlak noktalar ve aralarındaki çizgiler. En uzun süren adım budur: kare başına yaklaşık 14,5 ms.</div>`;
+    case 3: { const st = stepTxt(c.steps.slice(-2));
+      return `<p>İneğe ${id} numarası verilir. Koridor boyunca her karede aynı inek olduğu bilinir, numarası karışmaz. Şimdiye kadar ${fr} kare kaydedildi.</p>
+      <p>Ön toynakların yere bastığı yerler işaretlenir ve iki iz arası adım uzunluğu ölçülür${st ? `: son iki adım ${st}` : ""}.</p>
+      <div class="look"><b>Nereye bakın:</b> Sırtın üstündeki soluk noktalar ineğin izlediği yol. Yerdeki turuncu izler sol ön, turkuaz izler sağ ön ayaktır.</div>`; }
+    case 4: {
+      const lab = ["Sırt kavisi", "Sağ-sol adım farkı", "Baş sallanması"], val = [`${Math.round(f.m.ang)}°`, `%${fmt(f.m.ai)}`, `${Math.round(f.m.bob)} cm`];
+      const why = [
+        f.m.ang > 177 ? "Sırt düz (düz sırt 180°)." : `Sırt ${Math.round(180 - f.m.ang)}° kambur (düz sırt 180°).`,
+        f.m.ai < 2 ? "Sol ve sağ adım eşit." : `Sol ön adım sağdan kısa: ${stepTxt(f.steps)}.`,
+        f.m.bob < 4 ? "Baş, normal yürüyüşteki kadar sallanıyor." : "İnek topal ayağına basarken başını kaldırıyor.",
+      ];
+      const rows = [0, 1, 2].map(k => `<div class="r"><span><b>${lab[k]}: ${val[k]}</b><br>${why[k]}</span><span class="bar"><i style="width:${Math.round(f.n[k] * 100)}%"></i></span><span>+${fmt(f.p[k], 2)}</span></div>`).join("");
+      return `<p>Kaydedilen karelerden üç ölçüm hesaplanır. Her ölçüm normalden ne kadar uzaksa skora o kadar puan ekler.</p>
+      <div class="calc">${rows}<div class="r tot"><span>Toplam puan: ${fmt(f.tot, 2)}</span><span></span><span>Skor = 1 + ${fmt(f.tot, 2)} × 4 ≈ ${f.s}</span></div></div>
+      <div class="look"><b>Not:</b> Bu basitleştirilmiş örnek bir kuraldır. Gerçek sistemde aynı ölçümlerden skoru, veteriner hekim puanlarıyla eğitilmiş model verir.</div>`; }
+    case 5: return `<div class="res${f.s >= 3 ? " w" : ""}"><span class="num">${f.s}</span><div><b>${NAMES[f.s]}</b><br>Seçtiğiniz skor ${g.L}, sistemin bulduğu skor ${f.s}${f.s === g.L ? ": aynı." : ". Küçük ölçüm farkları sonucu bir basamak kaydırdı."}</div></div>
+      <p>Sonuç ahırdaki ekrana ${id} satırı olarak düşer. ${ADVICE[f.s]}</p>
+      <div class="look"><b>Nereye bakın:</b> Sağdaki ekranda vurgulu satır. Tüm işlem ahırdaki bilgisayarda yapılır, internet gerekmez. Sistem öneri verir; kararı veteriner hekim verir.</div>`;
+  }
+}
+function renderGuide() {
+  if (!guided) {
+    $("guide").innerHTML = `<div class="gk">Başlamak için</div><h2>Yukarıdan bir skor seçin</h2>
+      <p>Şu an kameranın önünden rastgele inekler geçiyor ve sistem hepsini işliyor. Bir skor seçtiğinizde o skorda yürüyen bir inek gelir ve 6 adımı tek tek, o ineğin değerleriyle anlatırız.</p>
+      <div class="nav"><button class="go" id="g3">Örnek: skor 3 ile başla</button></div>`;
+    $("g3").onclick = () => choose(3); return;
+  }
+  $("guide").innerHTML = `<div class="gk">Adım ${step + 1} / 6 · İnek #${guided.id} · seçilen skor ${guided.L}</div><h2>${STEPS[step].t}</h2>${body(step)}
+    <div class="nav"><button id="gb" ${step === 0 ? "disabled" : ""}>← Geri</button>${step < 5 ? `<button class="go" id="gn">İleri →</button>` : `<button class="go" id="gr">Başka skor dene</button>`}<button id="ga" aria-pressed="${auto}">${auto ? "Otomatik: açık" : "Otomatik oynat"}</button><button id="gp" aria-pressed="${paused}">${paused ? "Devam" : "Duraklat"}</button></div>`;
+  $("gb").onclick = () => { auto = false; go(step - 1); };
+  if ($("gn")) $("gn").onclick = () => { auto = false; go(step + 1); };
+  if ($("gr")) $("gr").onclick = () => { window.scrollTo({ top: $("pick").getBoundingClientRect().top + window.scrollY - 20, behavior: "smooth" }); $("p1").focus({ preventScroll: true }); };
+  $("ga").onclick = () => { auto = !auto; autoT = 9; if (step === 5) auto = false; renderGuide(); };
+  $("gp").onclick = () => { paused = !paused; renderGuide(); };
+}
+let lastLive = 0;
+function refreshLive(t) {
+  if (guided && step === 3 && t - lastLive > 800) { lastLive = t; const keep = document.activeElement && document.activeElement.id; renderGuide(); if (keep && $(keep)) $(keep).focus({ preventScroll: true }); }
+}
+[1, 2, 3, 4, 5].forEach(s => $("p" + s).addEventListener("click", () => choose(s)));
+STEPS.forEach((_, k) => $("s" + k).addEventListener("click", () => { if (guided) { auto = false; go(k); } else { stage = k; syncStage(); } }));
+
+let last = 0;
+function loop(t) {
+  const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
+  simStep(dt);
+  if (W && W2) { drawFeed(c ? pose(c.d, c.L) : null); drawPlan(); }
+  refreshLive(t);
+  requestAnimationFrame(loop);
+}
+readCol(); resize(); newCow(); c.d = 0.2; syncStage(); renderGuide();
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
