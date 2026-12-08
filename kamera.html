@@ -6,6 +6,8 @@
 <title>Kamera Sistemi Simülasyonu</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;800&family=Red+Hat+Text:wght@400;600&display=swap" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js"}}</script>
+<script type="module" src="inek3d.js"></script>
 <style>
 /* VOICE everyday explainer for students and teachers who scanned the poster QR
    IDEA a guided tour of the barn's control screen: pick a cow's score, then follow it through the six processing steps
@@ -96,7 +98,7 @@ button:focus-visible{outline:3px solid var(--org);outline-offset:2px}
 </style>
 <main class="wrap main">
   <section class="box" aria-label="Kamera görüntüsü ve adım açıklaması">
-    <div class="fig feed" id="f1"><canvas id="c1" role="img" aria-label="Koridordan geçen inek ve sistemin çizdiği katmanlar"></canvas><span class="tag" id="ftag">Kamera görüntüsü</span></div>
+    <div class="fig feed" id="f1"><canvas id="gl" aria-hidden="true"></canvas><canvas id="c1" role="img" aria-label="Koridordan geçen inek ve sistemin çizdiği katmanlar"></canvas><span class="tag" id="ftag">Kamera görüntüsü</span></div>
     <div class="guide" id="guide" aria-live="polite"></div>
   </section>
   <div class="side">
@@ -136,6 +138,7 @@ button:focus-visible{outline:3px solid var(--org);outline-offset:2px}
 <footer class="wrap foot">
   <p><b>Bu bir simülasyondur.</b> İnekler, ölçümler ve skorlar bilgisayarda üretilir. Skor hesabı basitleştirilmiş bir örnek kuraldır; gerçek sistemde bu işi eğitilmiş model yapar.</p>
   <p>Bilgisayarlı Görü ile Temassız Sığır Topallık Tespit Sistemi · Eskişehir Osmangazi Üniversitesi, Ziraat Fakültesi Zootekni Bölümü · Mühendislikte Tasarım Dersi</p>
+  <p>3B inek: <a href="https://github.com/majidmanzarpour/threejs-procedural-animals">three.js Procedural Animals</a> (Majid Manzarpour, MIT lisansı) kütüphanesinin Holstein ineği; topallık davranışı bu proje için eklenmiştir.</p>
 </footer>
 
 <script>
@@ -187,7 +190,7 @@ const LEGS = [
 const LEVELS = [2, 1, 3, 1, 4, 1, 2, 5, 1, 3];
 let cowNo = 128, seqI = 0, c = null, wait = 0, toast = null;
 const mkCow = L => ({ id: cowNo++, L, d: -2.4, prints: [], prevU: {}, nose: [], trail: [], frames: 0, m: { ang: 180, ai: 0, bob: 0 }, angs: [], steps: [], n0: -2.4 });
-function newCow() { c = mkCow(LEVELS[seqI++ % LEVELS.length]); }
+function newCow() { c = mkCow(LEVELS[seqI++ % LEVELS.length]); if (C3.ok) C3.restart(c.d); }
 const speed = L => BASEV * (1 - 0.07 * (L - 1));
 function legState(g, d, L) {
   const ph = d / S + g.o, u = ph - Math.floor(ph), a = g.k === "LF" ? S * 0.012 * (L - 1) : 0;
@@ -201,40 +204,53 @@ function pose(d, L) {
   const arch = 0.045 * (L - 1), bd = 0.012 * Math.sin(4 * Math.PI * d / S + 1);
   const k = { sagri: [d - 0.75, 1.36 + bd], sirt: [d, 1.36 + arch + bd], omuz: [d + 0.7, 1.36 + bd], ense: [d + 1.08, 1.5 + hd * 0.6 + bd], burun: [d + 1.5, 1.08 + hd] };
   const legs = LEGS.map(g => {
-    const s = legState(g, d, L), j = [d + g.jx, g.jy + bd], f = [d + s.x, s.y];
+    const s = legState(g, d, L), z = g.near ? 0.19 : -0.19, j = [d + g.jx, g.jy + bd, z], f = [d + s.x, s.y, z];
     const dx = f[0] - j[0], dy = f[1] - j[1], r = Math.hypot(dx, dy), dd = Math.min(r, g.l1 + g.l2 - 1e-4);
     const a = (g.l1 ** 2 - g.l2 ** 2 + dd ** 2) / (2 * dd), h = Math.sqrt(Math.max(0, g.l1 ** 2 - a * a)), ux = dx / r, uy = dy / r;
-    return { g, s, j, knee: [j[0] + a * ux - g.bend * h * uy, j[1] + a * uy + g.bend * h * ux], foot: f };
+    return { g, s, j, knee: [j[0] + a * ux - g.bend * h * uy, j[1] + a * uy + g.bend * h * ux, z], foot: f };
   });
   return { k, legs };
 }
 const angleAt = (b, a, q) => { const v1 = [a[0] - b[0], a[1] - b[1]], v2 = [q[0] - b[0], q[1] - b[1]]; return Math.acos((v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(...v1) * Math.hypot(...v2))) * 180 / Math.PI; };
 function scoreParts(m) {
-  const nB = Math.min(1, Math.max(0, (180 - m.ang) / 25)), nA = Math.min(1, Math.max(0, m.ai / 20)), nH = Math.min(1, Math.max(0, (m.bob - 2.5) / 11));
+  // 3B inekte normal yürüyüşte de baş bir miktar sallanır; ölçekler buna göre
+  const NB = C3.ok ? 8 : 25, H0 = C3.ok ? 4.8 : 2.5, HS = C3.ok ? 10.5 : 11;
+  const nB = Math.min(1, Math.max(0, (180 - m.ang) / NB)), nA = Math.min(1, Math.max(0, m.ai / 20)), nH = Math.min(1, Math.max(0, (m.bob - H0) / HS));
   const p = [0.45 * nB, 0.3 * nA, 0.25 * nH], tot = p[0] + p[1] + p[2];
   return { n: [nB, nA, nH], p, tot, s: Math.min(5, Math.max(1, Math.round(1 + tot * 4))) };
 }
 
 // ---- canvases ----
 const c1 = $("c1"), x1 = c1.getContext("2d"), c2 = $("c2"), x2 = c2.getContext("2d");
+let C3 = { ok: false };
+function start3D() {
+  if (!window.Inek3D || start3D.done) return; start3D.done = true;
+  Inek3D.create(document.getElementById("gl"), { bakeUrl: "inek.animal" })
+    .then(api => { C3 = api; enable3D(); })
+    .catch(err => { console.warn("3B inek yüklenemedi, 2B çizim kullanılıyor", err); const g = document.getElementById("gl"); if (g) g.remove(); });
+}
+window.addEventListener("inek3d-ready", () => start3D());
 let W = 0, H = 0, sc = 1, gy = 0, W2 = 0, H2 = 0, col = {};
 function readCol() {
   const p = document.createElement("i"); document.body.appendChild(p);
   ["--ink", "--mut", "--teal", "--org", "--cow", "--wall", "--floor", "--line", "--bg", "--panel"].forEach(k => { p.style.color = `var(${k})`; col[k] = getComputedStyle(p).color; });
   p.remove();
+  if (C3.ok) C3.colors({ wall: col["--wall"], floor: col["--floor"], line: col["--line"] });
 }
 const mix = (a, b, t) => { const pa = a.match(/[\d.]+/g).map(Number), pb = b.match(/[\d.]+/g).map(Number); return `rgb(${[0, 1, 2].map(i => Math.round(pa[i] * t + pb[i] * (1 - t))).join(",")})`; };
 function fit(cv, ctx, el) { const r = el.getBoundingClientRect(), dp = window.devicePixelRatio || 1; cv.width = r.width * dp; cv.height = r.height * dp; ctx.setTransform(dp, 0, 0, dp, 0, 0); return [r.width, r.height]; }
-function resize() { [W, H] = fit(c1, x1, $("f1")); sc = Math.min(W / 3.9, H / 2.2); gy = H - Math.max(26, H * 0.13); [W2, H2] = fit(c2, x2, $("f2")); }
+function resize() { [W, H] = fit(c1, x1, $("f1")); sc = Math.min(W / 3.9, H / 2.2); gy = H - Math.max(26, H * 0.13); if (C3.ok) C3.resize(W, H, sc, gy); [W2, H2] = fit(c2, x2, $("f2")); }
 const ro1 = new ResizeObserver(resize); ro1.observe($("f1")); const ro2 = new ResizeObserver(resize); ro2.observe($("f2"));
 new MutationObserver(readCol).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", readCol);
 
-const P = (x, y) => [x * sc, gy - y * sc];
+const P = (x, y, z = 0) => C3.ok ? C3.project(x, y, z) : [x * sc, gy - y * sc];
 function seg(a, b, w, cl) { const A = P(...a), B = P(...b); x1.strokeStyle = cl; x1.lineWidth = w; x1.lineCap = "round"; x1.beginPath(); x1.moveTo(...A); x1.lineTo(...B); x1.stroke(); }
 function label(X, txt, x, y, bg) { X.font = '600 13px "Red Hat Text",sans-serif'; X.textAlign = "left"; const w = X.measureText(txt).width + 12; X.fillStyle = bg; X.fillRect(x, y - 20, w, 20); X.fillStyle = col["--bg"]; X.fillText(txt, x + 6, y - 6); }
 function drawFeed(p) {
-  const X = x1; X.fillStyle = col["--wall"]; X.fillRect(0, 0, W, H);
+  const X = x1;
+  if (C3.ok) { X.clearRect(0, 0, W, H); C3.render(); } else {
+  X.fillStyle = col["--wall"]; X.fillRect(0, 0, W, H);
   X.strokeStyle = col["--line"]; X.lineWidth = Math.max(2, sc * 0.03);
   for (const yy of [0.55, 1.05, 1.55]) { X.beginPath(); X.moveTo(0, gy - yy * sc); X.lineTo(W, gy - yy * sc); X.stroke(); }
   X.lineWidth = Math.max(4, sc * 0.07); for (let x = 0.6; x * sc < W + 10; x += 2.4) { X.beginPath(); X.moveTo(x * sc, gy); X.lineTo(x * sc, gy - 1.7 * sc); X.stroke(); }
@@ -255,11 +271,20 @@ function drawFeed(p) {
     const ear = P(k.ense[0] - 0.02, k.ense[1] + 0.02); X.beginPath(); X.ellipse(ear[0] - sc * 0.08, ear[1], sc * 0.09, sc * 0.035, -0.4, 0, 7); X.fill();
     legs.filter(l => l.g.near).forEach(l => leg(l, cc));
   }
+  }
   if (stage === 0) { X.fillStyle = "rgba(10,18,20,0.5)"; X.fillRect(0, 0, W, H); }
   if (!p) return;
   const { k, legs } = p, t = col["--teal"], o = col["--org"], d = k.sirt[0];
   if (stage >= 2) {
-    const b0 = P(d - 1.08, 0), b1 = P(d + 1.62, 1.72);
+    let b0, b1;
+    if (C3.ok) {
+      const q = [k.burun, k.ense, k.omuz, k.sirt, k.sagri, ...legs.map(l => l.foot), ...legs.map(l => l.knee)].map(v => P(...v));
+      const xs = q.map(v => v[0]), ys = q.map(v => v[1]);
+      b0 = [Math.min(...xs) - sc * 0.34, Math.max(...ys) + sc * 0.03]; b1 = [Math.max(...xs) + sc * 0.08, Math.min(...ys) - sc * 0.1];
+    } else {
+      const cs = []; for (const XX of [k.sirt[0] - 1.08, k.sirt[0] + 1.62]) for (const Y of [0, 1.72]) for (const Z of [-0.4, 0.4]) cs.push(P(XX, Y, Z));
+      const xs = cs.map(q => q[0]), ys = cs.map(q => q[1]); b0 = [Math.min(...xs), Math.max(...ys)]; b1 = [Math.max(...xs), Math.min(...ys)];
+    }
     X.strokeStyle = t; X.lineWidth = 2; X.setLineDash([8, 6]); X.strokeRect(b0[0], b1[1], b1[0] - b0[0], b0[1] - b1[1]); X.setLineDash([]);
     label(X, stage >= 3 ? `İnek #${c.id}` : "inek %97", b0[0], b1[1], t);
     const spine = [k.burun, k.ense, k.omuz, k.sirt, k.sagri], near = legs.filter(l => l.g.near);
@@ -270,12 +295,12 @@ function drawFeed(p) {
   if (stage >= 3) {
     X.fillStyle = t; c.trail.forEach((q, i) => { const a = P(q[0], q[1]); X.globalAlpha = 0.15 + 0.6 * i / c.trail.length; X.beginPath(); X.arc(a[0], a[1], 3, 0, 7); X.fill(); }); X.globalAlpha = 1;
     const fr = c.prints.slice(-5);
-    fr.forEach(q => { const a = P(q.x, 0); X.fillStyle = q.k === "LF" ? o : t; X.beginPath(); X.ellipse(a[0], gy + 9, 7, 3.5, 0, 0, 7); X.fill(); });
+    fr.forEach(q => { const a = P(q.x, 0, q.z); X.fillStyle = q.k === "LF" ? o : t; X.beginPath(); X.ellipse(a[0], C3.ok ? a[1] + 4 : gy + 9, 7, 3.5, 0, 0, 7); X.fill(); });
     X.font = '600 13px "Red Hat Text",sans-serif'; X.textAlign = "center";
     for (let i = 1; i < fr.length; i++) {
-      const a = P(fr[i - 1].x, 0), b = P(fr[i].x, 0), isL = fr[i].k === "LF";
-      X.strokeStyle = isL ? o : t; X.lineWidth = 1.5; X.beginPath(); X.moveTo(a[0], gy + 20); X.lineTo(b[0], gy + 20); X.stroke();
-      if (b[0] - a[0] > 64 && gy + 36 < H) { X.fillStyle = isL ? o : col["--ink"]; X.fillText(`${isL ? "sol" : "sağ"} ${Math.round((fr[i].x - fr[i - 1].x) * 100)} cm`, (a[0] + b[0]) / 2, gy + 34); }
+      const a = P(fr[i - 1].x, 0, fr[i - 1].z), b = P(fr[i].x, 0, fr[i].z), isL = fr[i].k === "LF", yy = C3.ok ? Math.max(a[1], b[1]) + 16 : gy + 20;
+      X.strokeStyle = isL ? o : t; X.lineWidth = 1.5; X.beginPath(); X.moveTo(a[0], yy); X.lineTo(b[0], yy); X.stroke();
+      if (b[0] - a[0] > 64 && yy + 16 < H) { X.fillStyle = isL ? o : col["--ink"]; X.fillText(`${isL ? "sağ" : "sol"} ${Math.round((fr[i].x - fr[i - 1].x) * 100)} cm`, (a[0] + b[0]) / 2, yy + 14); }
     }
   }
   if (stage >= 4) {
@@ -308,24 +333,29 @@ function drawPlan() {
 
 // ---- simulation ----
 function advance(dt) {
-  const p = pose(c.d, c.L), inView = c.d + 1.6 > 0 && c.d - 1.0 < W / sc;
+  let p;
+  if (C3.ok) { C3.step(dt, c.L); c.d = C3.x(); p = C3.pose(); }
+  else {
+  p = pose(c.d, c.L);
   c.d += speed(c.L) * dt;
   ["LF", "RF"].forEach(key => {
     const g = LEGS.find(q => q.k === key), s = legState(g, c.d, c.L);
-    if (c.prevU[key] !== undefined && s.u < c.prevU[key]) { c.prints.push({ x: c.d + s.x, k: key }); const f = c.prints; if (f.length >= 2) c.steps.push({ k: key, cm: (f[f.length - 1].x - f[f.length - 2].x) * 100 }); if (c.steps.length > 8) c.steps.shift(); }
+    if (c.prevU[key] !== undefined && s.u < c.prevU[key]) { c.prints.push({ x: c.d + s.x, k: key, z: key === "LF" ? 0.19 : -0.19 }); const f = c.prints; if (f.length >= 2) c.steps.push({ k: key, cm: (f[f.length - 1].x - f[f.length - 2].x) * 100 }); if (c.steps.length > 8) c.steps.shift(); }
     c.prevU[key] = s.u;
   });
+  }
+  const inView = c.d + 1.6 > 0 && c.d - 1.0 < W / sc, SW = C3.ok ? 1.45 : S;
   if (inView) {
     c.frames += 30 * dt;
     c.angs.push(angleAt(p.k.sirt, p.k.omuz, p.k.sagri)); if (c.angs.length > 120) c.angs.shift();
     c.m.ang = c.angs.reduce((a, b) => a + b, 0) / c.angs.length;
-    c.nose.push([c.d, p.k.burun[1]]); c.nose = c.nose.filter(q => q[0] > c.d - S); if (c.d - c.n0 >= S) { const ys = c.nose.map(q => q[1]); c.m.bob = (Math.max(...ys) - Math.min(...ys)) * 100; }
+    c.nose.push([c.d, p.k.burun[1]]); c.nose = c.nose.filter(q => q[0] > c.d - SW); if (c.d - c.n0 >= SW) { const ys = c.nose.map(q => q[1]); c.m.bob = (Math.max(...ys) - Math.min(...ys)) * 100; }
     const f = c.prints.slice(-3); if (f.length === 3) { const s1 = f[1].x - f[0].x, s2 = f[2].x - f[1].x; c.m.ai = Math.abs(s1 - s2) / ((s1 + s2) / 2) * 100; }
     if (!c.tt || c.tt <= 0) { c.trail.push([p.k.sirt[0], p.k.sirt[1] + 0.12]); if (c.trail.length > 14) c.trail.shift(); c.tt = 0.12; } else c.tt -= dt;
   }
   return (c.d - 1.1) * sc > W + 20;
 }
-const reenter = () => { c.d = -2.4; c.n0 = c.d; c.prints = []; c.prevU = {}; c.nose = []; c.trail = []; };
+const reenter = () => { c.d = -2.4; c.n0 = c.d; c.prints = []; c.prevU = {}; c.nose = []; c.trail = []; if (C3.ok) C3.restart(c.d); };
 function simStep(dt) {
   if (paused) return;
   if (toast) { toast.life -= dt * 0.6; if (toast.life <= 0) toast = null; }
@@ -346,7 +376,7 @@ function simStep(dt) {
 function choose(L) {
   c = mkCow(L);
   for (let i = 0; i < 260; i++) if (advance(1 / 30)) reenter();
-  reenter(); c.d = c.n0 = -1.4;
+  reenter(); c.d = c.n0 = -1.4; if (C3.ok) C3.restart(c.d);
   guided = { L, id: c.id, final: null, logged: false };
   [1, 2, 3, 4, 5].forEach(s => $("p" + s).setAttribute("aria-pressed", s === L));
   toast = null; paused = false; auto = true; go(0);
@@ -368,7 +398,7 @@ function syncStage() {
 }
 function body(i) {
   const g = guided, id = `#${g.id}`, f = g.final, fr = Math.round(c.frames);
-  const stepTxt = a => a.map(s => `${s.k === "LF" ? "sol" : "sağ"} ${Math.round(s.cm)} cm`).join(", ");
+  const stepTxt = a => a.map(s => `${s.k === "LF" ? "sağ" : "sol"} ${Math.round(s.cm)} cm`).join(", ");
   switch (i) {
     case 0: return `<p>Skoru ${g.L} olan ${id} numaralı inek sağımdan çıktı ve koridora girdi. Kamera koridoru 6 m yandan saniyede 30 kare çekiyor. İnek görüş alanına girdiği anda kayıt başlar.</p>
       <div class="look"><b>Nereye bakın:</b> Kuşbakışı görünümde inek turkuaz koninin içine girince "kayıt" yazısı çıkar. Kamera görüntüsü ise loş: bacaklar ve eklemler gölgede zor seçiliyor.</div>`;
@@ -379,12 +409,12 @@ function body(i) {
     case 3: { const st = stepTxt(c.steps.slice(-2));
       return `<p>İneğe ${id} numarası verilir. Koridor boyunca her karede aynı inek olduğu bilinir, numarası karışmaz. Şimdiye kadar ${fr} kare kaydedildi.</p>
       <p>Ön toynakların yere bastığı yerler işaretlenir ve iki iz arası adım uzunluğu ölçülür${st ? `: son iki adım ${st}` : ""}.</p>
-      <div class="look"><b>Nereye bakın:</b> Sırtın üstündeki soluk noktalar ineğin izlediği yol. Yerdeki turuncu izler sol ön, turkuaz izler sağ ön ayaktır.</div>`; }
+      <div class="look"><b>Nereye bakın:</b> Sırtın üstündeki soluk noktalar ineğin izlediği yol. Yerdeki turuncu izler sağ ön (topal), turkuaz izler sol ön ayaktır.</div>`; }
     case 4: {
       const lab = ["Sırt kavisi", "Sağ-sol adım farkı", "Baş sallanması"], val = [`${Math.round(f.m.ang)}°`, `%${fmt(f.m.ai)}`, `${Math.round(f.m.bob)} cm`];
       const why = [
         f.m.ang > 177 ? "Sırt düz (düz sırt 180°)." : `Sırt ${Math.round(180 - f.m.ang)}° kambur (düz sırt 180°).`,
-        f.m.ai < 2 ? "Sol ve sağ adım eşit." : `Sol ön adım sağdan kısa: ${stepTxt(f.steps)}.`,
+        f.m.ai < 2 ? "Sağ ve sol adım eşit." : `Sağ ön adım soldan kısa: ${stepTxt(f.steps)}.`,
         f.m.bob < 4 ? "Baş, normal yürüyüşteki kadar sallanıyor." : "İnek topal ayağına basarken başını kaldırıyor.",
       ];
       const rows = [0, 1, 2].map(k => `<div class="r"><span><b>${lab[k]}: ${val[k]}</b><br>${why[k]}</span><span class="bar"><i style="width:${Math.round(f.n[k] * 100)}%"></i></span><span>+${fmt(f.p[k], 2)}</span></div>`).join("");
@@ -422,11 +452,24 @@ let last = 0;
 function loop(t) {
   const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
   simStep(dt);
-  if (W && W2) { drawFeed(c ? pose(c.d, c.L) : null); drawPlan(); }
+  if (W && W2) { drawFeed(c ? (C3.ok ? C3.pose() : pose(c.d, c.L)) : null); drawPlan(); }
   refreshLive(t);
   requestAnimationFrame(loop);
 }
-readCol(); resize(); newCow(); c.d = 0.2; syncStage(); renderGuide();
+function enable3D() {
+  readCol(); resize();
+  C3.onStep(q => {
+    if (!c || !(q.k === "LF" || q.k === "RF")) return;
+    const l = c.prints[c.prints.length - 1]; // ön ayak izleri sırayla gelmeli
+    if (l && l.k === q.k) { c.prints[c.prints.length - 1] = q; return; }
+    c.prints.push(q); const f = c.prints;
+    if (f.length >= 2) c.steps.push({ k: q.k, cm: (f[f.length - 1].x - f[f.length - 2].x) * 100 }); if (c.steps.length > 8) c.steps.shift();
+  });
+  for (let i = 0; i < 60; i++) C3.step(1 / 30, c ? c.L : 1);
+  if (c) { C3.restart(c.d); c.prints = []; c.nose = []; c.n0 = c.d; c.angs = []; if (!guided || !guided.final) c.m = { ang: 180, ai: 0, bob: 0 }; }
+  else C3.restart(-8);
+}
+readCol(); resize(); newCow(); c.d = 0.2; syncStage(); renderGuide(); start3D();
 requestAnimationFrame(loop);
 }
 </script>

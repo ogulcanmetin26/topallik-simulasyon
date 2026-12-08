@@ -6,6 +6,8 @@
 <title>Sığır Topallık Simülasyonu</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;800&family=Red+Hat+Text:wght@400;600&display=swap" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js"}}</script>
+<script type="module" src="inek3d.js"></script>
 <style>
 /* VOICE everyday explainer for students, teachers and farmers who scanned a poster QR
    IDEA the barn's own monitoring screen: corridor camera view on the left, score card on the right
@@ -45,6 +47,7 @@ h1,h2,.big{font-family:"Red Hat Display",system-ui,sans-serif;letter-spacing:-.0
 .fig{position:relative;aspect-ratio:16/10;min-height:240px}
 @media(max-width:600px){.fig{aspect-ratio:4/3}.note{display:none}.btns{width:100%}.btns button{flex:1 1 0;padding:0 8px}}
 .fig canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.fig{touch-action:pan-y;cursor:grab}
 .tag{position:absolute;left:12px;top:10px;font-size:13px;font-weight:600;color:var(--ink);background:color-mix(in srgb,var(--bg) 80%,transparent);padding:3px 10px;border-radius:99px}
 .note{position:absolute;right:12px;top:10px;font-size:13px;color:var(--mut);background:color-mix(in srgb,var(--bg) 80%,transparent);padding:3px 10px;border-radius:99px}
 .ctl{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;padding:14px 16px;background:var(--panel);border-top:1px solid var(--line)}
@@ -60,7 +63,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--org);outline-of
 </style>
 <main class="wrap main">
   <section class="scene" aria-label="Kamera görüntüsü simülasyonu">
-    <div class="fig" id="fig"><canvas id="cv" role="img" aria-label="Koridorda yürüyen inek, vücut noktaları ve ayak izleri"></canvas>
+    <div class="fig" id="fig"><canvas id="gl" aria-hidden="true"></canvas><canvas id="cv" role="img" aria-label="Koridorda yürüyen inek, vücut noktaları ve ayak izleri"></canvas>
       <span class="tag">Kamera görüşü · 6 m yandan</span><span class="note">Simülasyon</span></div>
     <div class="ctl">
       <div class="sl">
@@ -72,6 +75,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--org);outline-of
         <button id="bp" aria-pressed="false">Duraklat</button>
         <button id="bs" aria-pressed="false">Yavaş</button>
         <button id="bk" aria-pressed="true">Noktalar</button>
+        <button id="bv" hidden>Kamera açısı</button>
       </div>
     </div>
   </section>
@@ -124,11 +128,20 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--org);outline-of
 <footer class="wrap foot">
   <p><b>Bu bir simülasyondur.</b> İnek ve ölçümler bilgisayarda üretilir; skor kuralı basitleştirilmiş bir örnektir, eğitilmiş modelin çıktısı değildir.</p>
   <p>Bilgisayarlı Görü ile Temassız Sığır Topallık Tespit Sistemi · Eskişehir Osmangazi Üniversitesi, Ziraat Fakültesi Zootekni Bölümü · Mühendislikte Tasarım Dersi</p>
+  <p>3B inek: <a href="https://github.com/majidmanzarpour/threejs-procedural-animals">three.js Procedural Animals</a> (Majid Manzarpour, MIT lisansı) kütüphanesinin Holstein ineği; topallık davranışı bu proje için eklenmiştir.</p>
 </footer>
 
 <script>
 {
 const cv = document.getElementById("cv"), fig = document.getElementById("fig"), ctx = cv.getContext("2d");
+let C3 = { ok: false };
+function start3D() {
+  if (!window.Inek3D || start3D.done) return; start3D.done = true;
+  Inek3D.create(document.getElementById("gl"), { bakeUrl: "inek.animal" })
+    .then(api => { C3 = api; enable3D(); })
+    .catch(err => { console.warn("3B inek yüklenemedi, 2B çizim kullanılıyor", err); const g = document.getElementById("gl"); if (g) g.remove(); });
+}
+window.addEventListener("inek3d-ready", () => start3D());
 const $ = id => document.getElementById(id);
 const NAMES = ["", "Normal", "Hafif topal", "Orta topal", "Topal", "Ağır topal"];
 const S = 1.25, DUTY = 0.62, BASEV = 1.0;
@@ -150,17 +163,19 @@ function readCol() {
   const probe = document.createElement("i"); document.body.appendChild(probe);
   for (const k in col) { probe.style.color = `var(${k})`; col[k] = getComputedStyle(probe).color; }
   probe.remove();
+  if (C3.ok) C3.colors({ wall: col["--wall"], floor: col["--floor"], line: col["--line"] });
 }
 function resize() {
   const r = fig.getBoundingClientRect(), d = window.devicePixelRatio || 1;
   W = r.width; H = r.height; cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0);
   sc = Math.min(W / 3.9, H / 2.25); gy = H - Math.max(26, H * 0.13);
+  if (C3.ok) C3.resize(W, H, sc, gy);
 }
 const ro = new ResizeObserver(() => { resize(); draw(); }); ro.observe(fig);
 const mq = matchMedia("(prefers-color-scheme: dark)"); mq.addEventListener("change", () => readCol());
 new MutationObserver(() => readCol()).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
-const P = (x, y) => [x * sc, gy - y * sc]; // body/world metres -> px (x already world)
+const P = (x, y, z = 0) => C3.ok ? C3.project(x, y, z) : [x * sc, gy - y * sc]; // metres -> px
 const speed = () => BASEV * (1 - 0.07 * (L - 1));
 const asymA = () => S * 0.012 * (L - 1);
 
@@ -185,8 +200,8 @@ function pose(d) {
     const dx = fx - jx, dy = fy - jy, dd = Math.min(Math.hypot(dx, dy), g.l1 + g.l2 - 1e-4);
     const a = (g.l1 ** 2 - g.l2 ** 2 + dd ** 2) / (2 * dd), h = Math.sqrt(Math.max(0, g.l1 ** 2 - a * a));
     const ux = dx / Math.hypot(dx, dy), uy = dy / Math.hypot(dx, dy);
-    const knee = [jx + a * ux - g.bend * h * uy, jy + a * uy + g.bend * h * ux];
-    return { g, s, j: [jx, jy], knee, foot: [fx, fy] };
+    const z = g.near ? 0.19 : -0.19, knee = [jx + a * ux - g.bend * h * uy, jy + a * uy + g.bend * h * ux, z];
+    return { g, s, j: [jx, jy, z], knee, foot: [fx, fy, z] };
   });
   return { pts, legs, arch };
 }
@@ -236,12 +251,12 @@ function overlay(p) {
   const { pts: k, legs } = p, t = col["--teal"], o = col["--org"], lw = Math.max(1.5, sc * 0.012);
   // footprints with step lengths
   const fr = prints.slice(-5);
-  fr.forEach((q, i) => { const a = P(q.x, 0); ctx.fillStyle = q.k === "LF" ? o : t; ctx.beginPath(); ctx.ellipse(a[0], gy + 9, 7, 3.5, 0, 0, 7); ctx.fill(); });
+  fr.forEach((q, i) => { const a = P(q.x, 0, q.z); ctx.fillStyle = q.k === "LF" ? o : t; ctx.beginPath(); ctx.ellipse(a[0], C3.ok ? a[1] + 4 : gy + 9, 7, 3.5, 0, 0, 7); ctx.fill(); });
   ctx.font = `600 ${Math.max(12, Math.min(15, sc * 0.11))}px "Red Hat Text",sans-serif`; ctx.textAlign = "center";
   for (let i = 1; i < fr.length; i++) {
-    const a = P(fr[i - 1].x, 0), b = P(fr[i].x, 0), yy = gy + 21, isL = fr[i].k === "LF";
+    const a = P(fr[i - 1].x, 0, fr[i - 1].z), b = P(fr[i].x, 0, fr[i].z), yy = C3.ok ? Math.max(a[1], b[1]) + 16 : gy + 21, isL = fr[i].k === "LF";
     ctx.strokeStyle = isL ? o : t; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(a[0], yy); ctx.lineTo(b[0], yy); ctx.stroke();
-    if (b[0] - a[0] > 70 && gy + 38 < H) { ctx.fillStyle = isL ? o : col["--ink"]; ctx.fillText(`${isL ? "sol" : "sağ"} ${Math.round((fr[i].x - fr[i - 1].x) * 100)} cm`, (a[0] + b[0]) / 2, yy + 15); }
+    if (b[0] - a[0] > 70 && yy + 17 < H) { ctx.fillStyle = isL ? o : col["--ink"]; ctx.fillText(`${isL ? "sağ" : "sol"} ${Math.round((fr[i].x - fr[i - 1].x) * 100)} cm`, (a[0] + b[0]) / 2, yy + 15); }
   }
   if (!showPts) return;
   const spine = [k.burun, k.ense, k.omuz, k.sirt, k.sagri];
@@ -252,7 +267,15 @@ function overlay(p) {
   const lameFoot = legs[1].foot;
   dots.forEach(q => { const a = P(...q), lame = q === lameFoot || q === legs[1].knee; ctx.fillStyle = col["--bg"]; ctx.beginPath(); ctx.arc(a[0], a[1], Math.max(4, sc * 0.035), 0, 7); ctx.fill(); ctx.strokeStyle = lame ? o : t; ctx.lineWidth = Math.max(2, sc * 0.018); ctx.stroke(); });
   // box + id
-  const b0 = P(k.sirt[0] - 1.08, 0), b1 = P(k.sirt[0] + 1.62, 1.72);
+  let b0, b1;
+  if (C3.ok) {
+    const q = [k.burun, k.ense, k.omuz, k.sirt, k.sagri, ...legs.map(l => l.foot), ...legs.map(l => l.knee)].map(v => P(...v));
+    const xs = q.map(v => v[0]), ys = q.map(v => v[1]);
+    b0 = [Math.min(...xs) - sc * 0.34, Math.max(...ys) + sc * 0.03]; b1 = [Math.max(...xs) + sc * 0.08, Math.min(...ys) - sc * 0.1];
+  } else {
+    const cs = []; for (const XX of [k.sirt[0] - 1.08, k.sirt[0] + 1.62]) for (const Y of [0, 1.72]) for (const Z of [-0.4, 0.4]) cs.push(P(XX, Y, Z));
+    const xs = cs.map(q => q[0]), ys = cs.map(q => q[1]); b0 = [Math.min(...xs), Math.max(...ys)]; b1 = [Math.max(...xs), Math.min(...ys)];
+  }
   ctx.strokeStyle = t; ctx.lineWidth = 1.5; ctx.setLineDash([8, 6]); ctx.strokeRect(b0[0], b1[1], b1[0] - b0[0], b0[1] - b1[1]); ctx.setLineDash([]);
   ctx.textAlign = "left"; ctx.font = `600 13px "Red Hat Text",sans-serif`; const lab = `İnek #${cowNo}`;
   ctx.fillStyle = t; ctx.fillRect(b0[0], b1[1] - 20, ctx.measureText(lab).width + 12, 20); ctx.fillStyle = col["--bg"]; ctx.fillText(lab, b0[0] + 6, b1[1] - 6);
@@ -261,29 +284,38 @@ function overlay(p) {
 let meas = { ang: 180, ai: 0, bob: 0 };
 function measure(p) {
   meas.ang = angleAt(p.pts.sirt, p.pts.omuz, p.pts.sagri);
-  noseHist.push([dist, p.pts.burun[1]]); noseHist = noseHist.filter(q => q[0] > dist - S);
+  const SW = C3.ok ? 1.45 : S;
+  noseHist.push([dist, p.pts.burun[1]]); noseHist = noseHist.filter(q => q[0] > dist - SW);
   const ys = noseHist.map(q => q[1]); meas.bob = (Math.max(...ys) - Math.min(...ys)) * 100;
   const fr = prints.slice(-3);
   if (fr.length === 3) { const s1 = fr[1].x - fr[0].x, s2 = fr[2].x - fr[1].x; meas.ai = Math.abs(s1 - s2) / ((s1 + s2) / 2) * 100; }
 }
 function step(dt) {
   if (!paused) {
+    if (C3.ok) { C3.step(dt * (slow ? 0.35 : 1), L); dist = C3.x(); }
+    else {
     dist += speed() * dt * (slow ? 0.35 : 1);
     LEGS.forEach(g => {
       if (g.k !== "LF" && g.k !== "RF") return;
       const s = legState(g, dist);
-      if (prevU[g.k] !== undefined && s.u < prevU[g.k]) prints.push({ x: dist + s.x, k: g.k });
+      if (prevU[g.k] !== undefined && s.u < prevU[g.k]) prints.push({ x: dist + s.x, k: g.k, z: g.k === "LF" ? 0.19 : -0.19 });
       prevU[g.k] = s.u;
     });
-    if ((dist - 1.1) * sc > W + 20) { dist = -2.2; prints = []; noseHist = []; prevU = {}; cowNo++; }
+    }
+    if ((dist - 1.1) * sc > W + 20) { dist = -2.2; if (C3.ok) C3.restart(dist); prints = []; noseHist = []; prevU = {}; cowNo++; }
   }
 }
 function draw() {
   if (!W) return;
-  const p = pose(dist); scene(); cow(p); overlay(p); measure(p);
+  const p = C3.ok ? C3.pose() : pose(dist);
+  if (!p.pts) p.pts = p.k;
+  if (C3.ok) { ctx.clearRect(0, 0, W, H); C3.render(); } else { scene(); cow(p); }
+  overlay(p); measure(p);
 }
 function ui() {
-  const nB = Math.min(1, Math.max(0, (180 - meas.ang) / 25)), nA = Math.min(1, meas.ai / 20), nH = Math.min(1, Math.max(0, (meas.bob - 2.5) / 11));
+  // 3B inekte normal yürüyüşte de baş bir miktar sallanır; ölçekler buna göre
+  const NB = C3.ok ? 8 : 25, H0 = C3.ok ? 4.8 : 2.5, HS = C3.ok ? 10.5 : 11;
+  const nB = Math.min(1, Math.max(0, (180 - meas.ang) / NB)), nA = Math.min(1, meas.ai / 20), nH = Math.min(1, Math.max(0, (meas.bob - H0) / HS));
   const parts = [0.45 * nB, 0.3 * nA, 0.25 * nH], risk = parts[0] + parts[1] + parts[2];
   const s = Math.min(5, Math.max(1, Math.round(1 + risk * 4)));
   $("sc").firstChild.nodeValue = s; $("stt").textContent = NAMES[s];
@@ -292,7 +324,7 @@ function ui() {
   const norm = [nB, nA, nH], mx = parts.indexOf(Math.max(...parts));
   [0, 1, 2].forEach(i => { $("m" + i).querySelector("i").style.width = (norm[i] * 100).toFixed(0) + "%"; $("m" + i).classList.toggle("top1", risk > 0.12 && i === mx); });
   const nm = ["sırt kavisi", "sağ-sol adım farkı", "baş sallanması"];
-  $("why").textContent = risk > 0.12 ? `Skoru en çok yükselten ölçüm: ${nm[mx]}. Turuncu işaretli bacak, simülasyonda topal yapılan sol ön bacaktır.` : "Üç ölçüm de normal aralıkta; sistem uyarı vermez.";
+  $("why").textContent = risk > 0.12 ? `Skoru en çok yükselten ölçüm: ${nm[mx]}. Turuncu işaretli bacak, simülasyonda topal yapılan sağ ön bacaktır.` : "Üç ölçüm de normal aralıkta; sistem uyarı vermez.";
 }
 function loop(t) {
   const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
@@ -304,7 +336,21 @@ $("lv").addEventListener("input", e => { L = +e.target.value; $("lvt").textConte
 $("bp").addEventListener("click", e => { paused = !paused; e.currentTarget.setAttribute("aria-pressed", paused); e.currentTarget.textContent = paused ? "Oynat" : "Duraklat"; });
 $("bs").addEventListener("click", e => { slow = !slow; e.currentTarget.setAttribute("aria-pressed", slow); });
 $("bk").addEventListener("click", e => { showPts = !showPts; e.currentTarget.setAttribute("aria-pressed", showPts); });
-readCol(); resize();
+function enable3D() {
+  readCol(); resize();
+  // (ön ayak izleri sırayla gelmeli: aynı ayak üst üste gelirse eskisini yenisiyle değiştir)
+  C3.onStep(q => { if (q.k !== "LF" && q.k !== "RF") return; const l = prints[prints.length - 1]; if (l && l.k === q.k) prints[prints.length - 1] = q; else prints.push(q); });
+  for (let i = 0; i < 60; i++) C3.step(1 / 30, L);
+  C3.restart(dist); prints = []; noseHist = [];
+  let th = 0, ph = 0, drag = null;
+  const tag = fig.querySelector(".tag"), setView = () => { C3.orbit(th, ph); const free = Math.abs(th) > 0.02 || ph > 0.02; $("bv").hidden = !free; tag.textContent = free ? "Serbest açı · kamera görüşüne dönmek için düğmeye basın" : "Kamera görüşü · 6 m yandan · sürükleyip çevirin"; };
+  fig.addEventListener("pointerdown", e => { drag = [e.clientX, e.clientY, th, ph]; fig.setPointerCapture(e.pointerId); fig.style.cursor = "grabbing"; });
+  fig.addEventListener("pointermove", e => { if (!drag) return; th = Math.max(-1.2, Math.min(1.2, drag[2] - (e.clientX - drag[0]) * 0.006)); ph = Math.max(0, Math.min(0.7, drag[3] + (e.clientY - drag[1]) * 0.005)); setView(); });
+  const end = () => { drag = null; fig.style.cursor = ""; }; fig.addEventListener("pointerup", end); fig.addEventListener("pointercancel", end);
+  $("bv").addEventListener("click", () => { th = 0; ph = 0; setView(); });
+  setView();
+}
+readCol(); resize(); start3D();
 if (matchMedia("(prefers-reduced-motion: reduce)").matches) { slow = true; $("bs").setAttribute("aria-pressed", true); }
 dist = -1.8; for (let i = 0; i < 75; i++) step(1 / 30);
 requestAnimationFrame(loop);
