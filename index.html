@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sığır Topallık Simülasyonu</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;800&family=Red+Hat+Text:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday explainer for students, teachers and farmers who scanned a poster QR
+   IDEA the barn's own monitoring screen: corridor camera view on the left, score card on the right
+   PICTURE a cow walking past the camera, its 11 body points, footprints with step lengths, live
+   COLOUR white ground, teal #0E7C7B leads (matches the poster), orange #D9480F marks the lame leg and alerts, navy cow
+   TYPE Red Hat Display 800 for title and score, Red Hat Text for everything else
+   LAYOUT laptop: title row, then scene 2/3 + score panel 1/3, controls under scene; phone: title, scene, controls, panel */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1517);--ink:light-dark(#14232a,#e6efef);--mut:light-dark(#4c5d64,#9fb3b6);--teal:light-dark(#0e7c7b,#3cc2bd);--org:light-dark(#d9480f,#ff8a4c);--panel:light-dark(#f1f7f7,#132225);--line:light-dark(#cfdfe0,#29403f);--cow:light-dark(#1f2d3d,#cfdbe2);--wall:light-dark(#e8efee,#16272a);--floor:light-dark(#cfd6d2,#253433)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Red Hat Display",system-ui,sans-serif;letter-spacing:-.02em;line-height:1.05;text-wrap:balance}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(16px,4vw)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{padding-top:24px;padding-bottom:14px}
+.top h1{font-size:clamp(30px,5vw,46px);margin:0 0 6px;color:var(--teal);font-weight:800}
+.top p{margin:0;color:var(--mut);max-width:68ch}
+</style>
+<header class="wrap top">
+  <h1>Sığır topallık simülasyonu</h1>
+  <p>Topallık seviyesini değiştirin: ineğin yürüyüşü değişir, kamera sistemi sırtı, adımları ve başı ölçerek 1–5 arası bir skor verir.</p>
+</header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:820px){.main{grid-template-columns:minmax(0,1fr)}}
+.scene{border-radius:16px;overflow:hidden;background:var(--wall);border:1px solid var(--line)}
+.fig{position:relative;aspect-ratio:16/10;min-height:240px}
+@media(max-width:600px){.fig{aspect-ratio:4/3}.note{display:none}.btns{width:100%}.btns button{flex:1 1 0;padding:0 8px}}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.tag{position:absolute;left:12px;top:10px;font-size:13px;font-weight:600;color:var(--ink);background:color-mix(in srgb,var(--bg) 80%,transparent);padding:3px 10px;border-radius:99px}
+.note{position:absolute;right:12px;top:10px;font-size:13px;color:var(--mut);background:color-mix(in srgb,var(--bg) 80%,transparent);padding:3px 10px;border-radius:99px}
+.ctl{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;padding:14px 16px;background:var(--panel);border-top:1px solid var(--line)}
+.sl{flex:1 1 260px}
+.sl label{display:flex;justify-content:space-between;font-weight:600;margin-bottom:4px}
+.sl label b{color:var(--org)}
+input[type=range]{width:100%;height:44px;accent-color:var(--teal);margin:0}
+.ticks{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);margin-top:-6px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px "Red Hat Text",sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--teal);background:var(--bg);color:var(--teal);cursor:pointer}
+button[aria-pressed=true]{background:var(--teal);color:var(--bg)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--org);outline-offset:2px}
+</style>
+<main class="wrap main">
+  <section class="scene" aria-label="Kamera görüntüsü simülasyonu">
+    <div class="fig" id="fig"><canvas id="cv" role="img" aria-label="Koridorda yürüyen inek, vücut noktaları ve ayak izleri"></canvas>
+      <span class="tag">Kamera görüşü · 6 m yandan</span><span class="note">Simülasyon</span></div>
+    <div class="ctl">
+      <div class="sl">
+        <label for="lv">Topallık seviyesi (ayarlanan) <b id="lvt">3 · Orta topal</b></label>
+        <input id="lv" type="range" min="1" max="5" step="1" value="3">
+        <div class="ticks"><span>1 Normal</span><span>3</span><span>5 Ağır</span></div>
+      </div>
+      <div class="btns">
+        <button id="bp" aria-pressed="false">Duraklat</button>
+        <button id="bs" aria-pressed="false">Yavaş</button>
+        <button id="bk" aria-pressed="true">Noktalar</button>
+      </div>
+    </div>
+  </section>
+
+<style>
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+.score{display:flex;align-items:center;gap:16px}
+.big{font-size:clamp(64px,9vw,88px);font-weight:800;color:var(--teal);font-variant-numeric:tabular-nums}
+.big small{font-size:.35em;color:var(--mut)}
+.st{font-weight:600;font-size:20px}
+.pill{display:inline-block;margin-top:6px;font-size:14px;font-weight:600;padding:3px 10px;border-radius:99px;background:color-mix(in srgb,var(--teal) 15%,transparent);color:var(--teal)}
+.pill.warn{background:color-mix(in srgb,var(--org) 16%,transparent);color:var(--org)}
+.m{margin-top:16px}
+.m .r{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+.m .r span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+.bar{height:10px;border-radius:5px;background:color-mix(in srgb,var(--ink) 10%,transparent);margin:5px 0 3px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--teal);border-radius:5px;transition:width .3s}
+.m.top1 .bar i{background:var(--org)}
+.m p{margin:0;font-size:13px;color:var(--mut)}
+.why{margin:16px 0 0;padding-top:12px;border-top:1px solid var(--line)}
+</style>
+  <aside class="card" aria-live="polite">
+    <div class="score"><div class="big" id="sc">3<small>/5</small></div>
+      <div><div class="st" id="stt">Orta topal</div><span class="pill warn" id="al">Tırnak kontrolü önerilir</span></div></div>
+    <div class="m" id="m0"><div class="r"><span>Sırt kavisi açısı</span><span id="v0">–</span></div><div class="bar"><i></i></div><p>Düz sırt 180°. Açı küçüldükçe sırt kamburlaşır.</p></div>
+    <div class="m" id="m1"><div class="r"><span>Sağ-sol adım farkı</span><span id="v1">–</span></div><div class="bar"><i></i></div><p>Ön ayak izleri arasındaki iki adımın farkı.</p></div>
+    <div class="m" id="m2"><div class="r"><span>Baş sallanması</span><span id="v2">–</span></div><div class="bar"><i></i></div><p>Burnun bir adım boyunca inip kalkma miktarı.</p></div>
+    <p class="why" id="why">–</p>
+  </aside>
+</main>
+
+<style>
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;padding-top:32px;padding-bottom:8px}
+@media(max-width:900px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.steps{grid-template-columns:minmax(0,1fr)}}
+.steps h2{grid-column:1/-1;font-size:clamp(24px,3.4vw,32px);margin:0;color:var(--teal)}
+.stp{border-top:3px solid var(--teal);padding-top:10px}
+.stp b{display:block;font-size:17px;margin-bottom:2px}
+.stp p{margin:0;color:var(--mut)}
+.foot{padding-top:22px;padding-bottom:36px;color:var(--mut);font-size:14px}
+.foot p{margin:4px 0}
+</style>
+<section class="wrap steps">
+  <h2>Gerçek sistem nasıl çalışacak?</h2>
+  <div class="stp"><b>Görüntü alma</b><p>Sağım çıkışındaki kamera yürüyen ineği yandan çeker.</p></div>
+  <div class="stp"><b>Vücut noktalarını bulma</b><p>Model her karede 11 noktayı işaretler: baş-boyun 2, sırt 3, bacaklar 6.</p></div>
+  <div class="stp"><b>Yürüyüşü ölçme</b><p>Sırt kavisi, sağ-sol adım farkı ve baş sallanması hesaplanır.</p></div>
+  <div class="stp"><b>Skor ve uyarı</b><p>1–5 Sprecher skoru verilir; skoru en çok yükselten ölçüm gösterilir.</p></div>
+</section>
+<footer class="wrap foot">
+  <p><b>Bu bir simülasyondur.</b> İnek ve ölçümler bilgisayarda üretilir; skor kuralı basitleştirilmiş bir örnektir, eğitilmiş modelin çıktısı değildir.</p>
+  <p>Bilgisayarlı Görü ile Temassız Sığır Topallık Tespit Sistemi · Eskişehir Osmangazi Üniversitesi, Ziraat Fakültesi Zootekni Bölümü · Mühendislikte Tasarım Dersi</p>
+</footer>
+
+<script>
+{
+const cv = document.getElementById("cv"), fig = document.getElementById("fig"), ctx = cv.getContext("2d");
+const $ = id => document.getElementById(id);
+const NAMES = ["", "Normal", "Hafif topal", "Orta topal", "Topal", "Ağır topal"];
+const S = 1.25, DUTY = 0.62, BASEV = 1.0;
+// legs: near-left hind, near-left front (lame), far-right hind, far-right front
+const LEGS = [
+  { k: "LH", o: 0.0, jx: -0.72, jy: 1.0, l1: 0.56, l2: 0.56, bend: -1, near: true },
+  { k: "LF", o: 0.25, jx: 0.62, jy: 0.95, l1: 0.5, l2: 0.5, bend: 1, near: true },
+  { k: "RH", o: 0.5, jx: -0.72, jy: 1.0, l1: 0.56, l2: 0.56, bend: -1, near: false },
+  { k: "RF", o: 0.75, jx: 0.62, jy: 0.95, l1: 0.5, l2: 0.5, bend: 1, near: false },
+];
+let L = 3, paused = false, slow = false, showPts = true;
+let dist = -2.2, cowNo = 127, W = 0, H = 0, sc = 1, gy = 0, last = 0, lastUi = 0;
+let prints = [], prevU = {}, noseHist = [];
+let col = {};
+
+function readCol() {
+  const cs = getComputedStyle(document.documentElement);
+  ["--ink", "--mut", "--teal", "--org", "--cow", "--wall", "--floor", "--line", "--bg"].forEach(k => col[k] = cs.getPropertyValue(k).trim());
+  const probe = document.createElement("i"); document.body.appendChild(probe);
+  for (const k in col) { probe.style.color = `var(${k})`; col[k] = getComputedStyle(probe).color; }
+  probe.remove();
+}
+function resize() {
+  const r = fig.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  W = r.width; H = r.height; cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0);
+  sc = Math.min(W / 3.9, H / 2.25); gy = H - Math.max(26, H * 0.13);
+}
+const ro = new ResizeObserver(() => { resize(); draw(); }); ro.observe(fig);
+const mq = matchMedia("(prefers-color-scheme: dark)"); mq.addEventListener("change", () => readCol());
+new MutationObserver(() => readCol()).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+const P = (x, y) => [x * sc, gy - y * sc]; // body/world metres -> px (x already world)
+const speed = () => BASEV * (1 - 0.07 * (L - 1));
+const asymA = () => S * 0.012 * (L - 1);
+
+function legState(leg, d) {
+  const ph = d / S + leg.o, n = Math.floor(ph), u = ph - n, a = leg.k === "LF" ? asymA() : 0;
+  let x, y = 0;
+  if (u < DUTY) x = leg.jx + S * DUTY / 2 - a - S * u;
+  else { const v = (u - DUTY) / (1 - DUTY), e = v * v * (3 - 2 * v); x = leg.jx - S * DUTY / 2 - a + S * e; y = 0.13 * Math.sin(Math.PI * v); }
+  return { u, x, y, stance: u < DUTY };
+}
+function pose(d) {
+  const bx = d, lf = legState(LEGS[1], d);
+  const bob = 0.01 + 0.03 * (L - 1);
+  const headDy = (lf.stance ? bob * Math.sin(Math.PI * lf.u / DUTY) : 0) + 0.012 * Math.sin(4 * Math.PI * (d / S));
+  const arch = 0.045 * (L - 1), bodyDy = 0.012 * Math.sin(4 * Math.PI * (d / S) + 1);
+  const pts = {
+    sagri: [bx - 0.75, 1.36 + bodyDy], sirt: [bx, 1.36 + arch + bodyDy], omuz: [bx + 0.7, 1.36 + bodyDy],
+    ense: [bx + 1.08, 1.5 + headDy * 0.6 + bodyDy], burun: [bx + 1.5, 1.08 + headDy],
+  };
+  const legs = LEGS.map(g => {
+    const s = legState(g, d), jx = bx + g.jx, jy = g.jy + bodyDy, fx = bx + s.x, fy = s.y;
+    const dx = fx - jx, dy = fy - jy, dd = Math.min(Math.hypot(dx, dy), g.l1 + g.l2 - 1e-4);
+    const a = (g.l1 ** 2 - g.l2 ** 2 + dd ** 2) / (2 * dd), h = Math.sqrt(Math.max(0, g.l1 ** 2 - a * a));
+    const ux = dx / Math.hypot(dx, dy), uy = dy / Math.hypot(dx, dy);
+    const knee = [jx + a * ux - g.bend * h * uy, jy + a * uy + g.bend * h * ux];
+    return { g, s, j: [jx, jy], knee, foot: [fx, fy] };
+  });
+  return { pts, legs, arch };
+}
+function angleAt(b, a, c) {
+  const v1 = [a[0] - b[0], a[1] - b[1]], v2 = [c[0] - b[0], c[1] - b[1]];
+  return Math.acos((v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(...v1) * Math.hypot(...v2))) * 180 / Math.PI;
+}
+
+function mix(a, b, t) {
+  const pa = a.match(/[\d.]+/g).map(Number), pb = b.match(/[\d.]+/g).map(Number);
+  return `rgb(${[0, 1, 2].map(i => Math.round(pa[i] * t + pb[i] * (1 - t))).join(",")})`;
+}
+function scene() {
+  ctx.fillStyle = col["--wall"]; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = col["--line"]; ctx.lineWidth = Math.max(2, sc * 0.03);
+  for (const yy of [0.55, 1.05, 1.55]) { ctx.beginPath(); ctx.moveTo(0, gy - yy * sc); ctx.lineTo(W, gy - yy * sc); ctx.stroke(); }
+  ctx.lineWidth = Math.max(4, sc * 0.07);
+  for (let x = 0.6; x * sc < W + 10; x += 2.4) { ctx.beginPath(); ctx.moveTo(x * sc, gy); ctx.lineTo(x * sc, gy - 1.7 * sc); ctx.stroke(); }
+  ctx.fillStyle = col["--floor"]; ctx.fillRect(0, gy, W, H - gy);
+}
+function seg(a, b, w, c) { const A = P(...a), B = P(...b); ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(...A); ctx.lineTo(...B); ctx.stroke(); }
+function cow(p) {
+  const { pts: k, legs } = p, c = col["--cow"], far = mix(c, col["--wall"], 0.6);
+  const drawLeg = (l, colr) => { const w = sc * 0.12; seg(l.j, l.knee, w, colr); seg(l.knee, l.foot, w * 0.7, colr); const f = P(...l.foot); ctx.fillStyle = colr; ctx.fillRect(f[0] - w * 0.45, f[1] - w * 0.5, w * 0.9, w * 0.5); };
+  legs.filter(l => !l.g.near).forEach(l => drawLeg(l, far));
+  const bx = k.sirt[0], tail = [bx - 0.95, 1.32];
+  seg(tail, [bx - 1.0, 0.62], Math.max(2, sc * 0.025), c);
+  ctx.fillStyle = c; ctx.beginPath();
+  const pt = (x, y) => P(x, y);
+  ctx.moveTo(...pt(bx - 0.98, 1.25));
+  ctx.quadraticCurveTo(...pt(bx - 0.95, 1.4), ...pt(...k.sagri));
+  ctx.quadraticCurveTo(...pt(bx, k.sirt[1] + (k.sirt[1] - (k.sagri[1] + k.omuz[1]) / 2)), ...pt(...k.omuz));
+  ctx.quadraticCurveTo(...pt(bx + 0.92, 1.48), ...pt(k.ense[0], k.ense[1]));
+  ctx.lineTo(...pt(k.burun[0] - 0.05, k.burun[1] + 0.1));
+  ctx.quadraticCurveTo(...pt(k.burun[0] + 0.04, k.burun[1]), ...pt(k.burun[0] - 0.08, k.burun[1] - 0.06));
+  ctx.lineTo(...pt(k.ense[0] - 0.08, k.ense[1] - 0.28));
+  ctx.quadraticCurveTo(...pt(bx + 0.9, 1.0), ...pt(bx + 0.78, 0.82));
+  ctx.quadraticCurveTo(...pt(bx + 0.1, 0.66), ...pt(bx - 0.48, 0.72));
+  ctx.quadraticCurveTo(...pt(bx - 0.55, 0.6), ...pt(bx - 0.66, 0.72));
+  ctx.quadraticCurveTo(...pt(bx - 0.98, 0.85), ...pt(bx - 0.98, 1.25));
+  ctx.fill();
+  const ear = P(k.ense[0] - 0.02, k.ense[1] + 0.02); ctx.beginPath(); ctx.ellipse(ear[0] - sc * 0.08, ear[1], sc * 0.09, sc * 0.035, -0.4, 0, 7); ctx.fill();
+  legs.filter(l => l.g.near).forEach(l => drawLeg(l, c));
+  const eye = P(k.ense[0] + 0.17, k.ense[1] - 0.12); ctx.fillStyle = col["--wall"]; ctx.beginPath(); ctx.arc(eye[0], eye[1], Math.max(2, sc * 0.022), 0, 7); ctx.fill();
+}
+function overlay(p) {
+  const { pts: k, legs } = p, t = col["--teal"], o = col["--org"], lw = Math.max(1.5, sc * 0.012);
+  // footprints with step lengths
+  const fr = prints.slice(-5);
+  fr.forEach((q, i) => { const a = P(q.x, 0); ctx.fillStyle = q.k === "LF" ? o : t; ctx.beginPath(); ctx.ellipse(a[0], gy + 9, 7, 3.5, 0, 0, 7); ctx.fill(); });
+  ctx.font = `600 ${Math.max(12, Math.min(15, sc * 0.11))}px "Red Hat Text",sans-serif`; ctx.textAlign = "center";
+  for (let i = 1; i < fr.length; i++) {
+    const a = P(fr[i - 1].x, 0), b = P(fr[i].x, 0), yy = gy + 21, isL = fr[i].k === "LF";
+    ctx.strokeStyle = isL ? o : t; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(a[0], yy); ctx.lineTo(b[0], yy); ctx.stroke();
+    if (b[0] - a[0] > 70 && gy + 38 < H) { ctx.fillStyle = isL ? o : col["--ink"]; ctx.fillText(`${isL ? "sol" : "sağ"} ${Math.round((fr[i].x - fr[i - 1].x) * 100)} cm`, (a[0] + b[0]) / 2, yy + 15); }
+  }
+  if (!showPts) return;
+  const spine = [k.burun, k.ense, k.omuz, k.sirt, k.sagri];
+  ctx.strokeStyle = t; ctx.lineWidth = lw; ctx.setLineDash([6, 5]); ctx.beginPath(); spine.forEach((q, i) => { const a = P(...q); i ? ctx.lineTo(...a) : ctx.moveTo(...a); }); ctx.stroke(); ctx.setLineDash([]);
+  const near = legs.filter(l => l.g.near);
+  near.forEach(l => { ctx.beginPath(); [l.j, l.knee, l.foot].forEach((q, i) => { const a = P(...q); i ? ctx.lineTo(...a) : ctx.moveTo(...a); }); ctx.strokeStyle = l.g.k === "LF" ? o : t; ctx.stroke(); });
+  const dots = [...spine, ...near.map(l => l.knee), ...legs.map(l => l.foot)];
+  const lameFoot = legs[1].foot;
+  dots.forEach(q => { const a = P(...q), lame = q === lameFoot || q === legs[1].knee; ctx.fillStyle = col["--bg"]; ctx.beginPath(); ctx.arc(a[0], a[1], Math.max(4, sc * 0.035), 0, 7); ctx.fill(); ctx.strokeStyle = lame ? o : t; ctx.lineWidth = Math.max(2, sc * 0.018); ctx.stroke(); });
+  // box + id
+  const b0 = P(k.sirt[0] - 1.08, 0), b1 = P(k.sirt[0] + 1.62, 1.72);
+  ctx.strokeStyle = t; ctx.lineWidth = 1.5; ctx.setLineDash([8, 6]); ctx.strokeRect(b0[0], b1[1], b1[0] - b0[0], b0[1] - b1[1]); ctx.setLineDash([]);
+  ctx.textAlign = "left"; ctx.font = `600 13px "Red Hat Text",sans-serif`; const lab = `İnek #${cowNo}`;
+  ctx.fillStyle = t; ctx.fillRect(b0[0], b1[1] - 20, ctx.measureText(lab).width + 12, 20); ctx.fillStyle = col["--bg"]; ctx.fillText(lab, b0[0] + 6, b1[1] - 6);
+}
+
+let meas = { ang: 180, ai: 0, bob: 0 };
+function measure(p) {
+  meas.ang = angleAt(p.pts.sirt, p.pts.omuz, p.pts.sagri);
+  noseHist.push([dist, p.pts.burun[1]]); noseHist = noseHist.filter(q => q[0] > dist - S);
+  const ys = noseHist.map(q => q[1]); meas.bob = (Math.max(...ys) - Math.min(...ys)) * 100;
+  const fr = prints.slice(-3);
+  if (fr.length === 3) { const s1 = fr[1].x - fr[0].x, s2 = fr[2].x - fr[1].x; meas.ai = Math.abs(s1 - s2) / ((s1 + s2) / 2) * 100; }
+}
+function step(dt) {
+  if (!paused) {
+    dist += speed() * dt * (slow ? 0.35 : 1);
+    LEGS.forEach(g => {
+      if (g.k !== "LF" && g.k !== "RF") return;
+      const s = legState(g, dist);
+      if (prevU[g.k] !== undefined && s.u < prevU[g.k]) prints.push({ x: dist + s.x, k: g.k });
+      prevU[g.k] = s.u;
+    });
+    if ((dist - 1.1) * sc > W + 20) { dist = -2.2; prints = []; noseHist = []; prevU = {}; cowNo++; }
+  }
+}
+function draw() {
+  if (!W) return;
+  const p = pose(dist); scene(); cow(p); overlay(p); measure(p);
+}
+function ui() {
+  const nB = Math.min(1, Math.max(0, (180 - meas.ang) / 25)), nA = Math.min(1, meas.ai / 20), nH = Math.min(1, Math.max(0, (meas.bob - 2.5) / 11));
+  const parts = [0.45 * nB, 0.3 * nA, 0.25 * nH], risk = parts[0] + parts[1] + parts[2];
+  const s = Math.min(5, Math.max(1, Math.round(1 + risk * 4)));
+  $("sc").firstChild.nodeValue = s; $("stt").textContent = NAMES[s];
+  const al = $("al"); al.textContent = s >= 3 ? "Tırnak kontrolü önerilir" : s === 2 ? "İzlemeye alındı" : "Uyarı yok"; al.className = "pill" + (s >= 3 ? " warn" : "");
+  $("v0").textContent = Math.round(meas.ang) + "°"; $("v1").textContent = "%" + meas.ai.toFixed(1).replace(".", ","); $("v2").textContent = Math.round(meas.bob) + " cm";
+  const norm = [nB, nA, nH], mx = parts.indexOf(Math.max(...parts));
+  [0, 1, 2].forEach(i => { $("m" + i).querySelector("i").style.width = (norm[i] * 100).toFixed(0) + "%"; $("m" + i).classList.toggle("top1", risk > 0.12 && i === mx); });
+  const nm = ["sırt kavisi", "sağ-sol adım farkı", "baş sallanması"];
+  $("why").textContent = risk > 0.12 ? `Skoru en çok yükselten ölçüm: ${nm[mx]}. Turuncu işaretli bacak, simülasyonda topal yapılan sol ön bacaktır.` : "Üç ölçüm de normal aralıkta; sistem uyarı vermez.";
+}
+function loop(t) {
+  const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
+  step(dt); draw();
+  if (t - lastUi > 250) { ui(); lastUi = t; }
+  requestAnimationFrame(loop);
+}
+$("lv").addEventListener("input", e => { L = +e.target.value; $("lvt").textContent = `${L} · ${NAMES[L]}`; noseHist = []; prints = prints.slice(-1); });
+$("bp").addEventListener("click", e => { paused = !paused; e.currentTarget.setAttribute("aria-pressed", paused); e.currentTarget.textContent = paused ? "Oynat" : "Duraklat"; });
+$("bs").addEventListener("click", e => { slow = !slow; e.currentTarget.setAttribute("aria-pressed", slow); });
+$("bk").addEventListener("click", e => { showPts = !showPts; e.currentTarget.setAttribute("aria-pressed", showPts); });
+readCol(); resize();
+if (matchMedia("(prefers-reduced-motion: reduce)").matches) { slow = true; $("bs").setAttribute("aria-pressed", true); }
+dist = -1.8; for (let i = 0; i < 75; i++) step(1 / 30);
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
